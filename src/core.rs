@@ -5,21 +5,21 @@ use windows::{Win32::{Foundation::*, Graphics::{Direct2D::Common::*, Dwm::*, Gdi
 use windows_numerics::Matrix3x2;
 
 pub type Job = Box<dyn FnOnce(&mut Core) + Send>;
-pub enum Act { Launcher, Panel(bool), Ask, Overview, DeskMenu, Do(Job) }
+pub enum Act { Launcher, Panel(bool), Overview, DeskMenu, Do(Job) }
 static OUT: OnceLock<Mutex<Sender<Act>>> = OnceLock::new(); static MAIN: AtomicU32 = AtomicU32::new(0);
 /// Hands something to the interface from any thread.
 pub fn wake(a: Act) { if let Some(o) = OUT.get() { let _ = o.lock().unwrap().send(a); unsafe { let _ = PostThreadMessageW(MAIN.load(Relaxed), WM_APP, WPARAM(0), LPARAM(0)); } } }
 pub fn on_main(f: impl FnOnce(&mut Core) + Send + 'static) { wake(Act::Do(Box::new(f))) }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)] pub enum View { Bar, Dock, Tip, Menu, Launcher, Panel, Options, Widget(u8), Back, Thumbs, Overview, Ask, Point, Hand, Setup }
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)] pub enum View { Bar, Dock, Tip, Menu, Launcher, Panel, Options, Widget(u8), Back, Thumbs, Overview, Setup }
 impl View {
-    fn title(&self) -> &'static str { match self { View::Bar => "Harbor bar", View::Dock => "Harbor dock", View::Tip => "Harbor tip", View::Menu => "Harbor menu", View::Launcher => "Harbor launcher", View::Panel => "Quick settings", View::Options => "Harbor settings", View::Widget(i) => crate::widgets::KINDS[*i as usize].1, View::Back => "Harbor backdrop", View::Thumbs => "Harbor previews", View::Overview => "All windows", View::Ask => "Ask Claude", View::Point => "Harbor pointer", View::Hand => "Claude's pointer", View::Setup => "Harbor setup" } }
-    fn takes_keys(&self) -> bool { matches!(self, View::Menu | View::Launcher | View::Panel | View::Options | View::Overview | View::Ask | View::Setup) }
+    fn title(&self) -> &'static str { match self { View::Bar => "Harbor bar", View::Dock => "Harbor dock", View::Tip => "Harbor tip", View::Menu => "Harbor menu", View::Launcher => "Harbor launcher", View::Panel => "Quick settings", View::Options => "Harbor settings", View::Widget(i) => crate::widgets::KINDS[*i as usize].1, View::Back => "Harbor backdrop", View::Thumbs => "Harbor previews", View::Overview => "All windows", View::Setup => "Harbor setup" } }
+    fn takes_keys(&self) -> bool { matches!(self, View::Menu | View::Launcher | View::Panel | View::Options | View::Overview | View::Setup) }
     pub fn on_desktop(&self) -> bool { matches!(self, View::Widget(_)) }
     /// Closes as soon as you go elsewhere.
     fn brief(&self) -> bool { matches!(self, View::Tip | View::Menu | View::Launcher | View::Panel) }
     /// Only ever drawn: the mouse goes straight through.
-    fn ghost(&self) -> bool { matches!(self, View::Tip | View::Back | View::Thumbs | View::Point | View::Hand) }
+    fn ghost(&self) -> bool { matches!(self, View::Tip | View::Back | View::Thumbs) }
 }
 
 pub struct Tip { pub text: String, pub near: Rect, pub since: f32, pub seen: f32 }
@@ -27,7 +27,7 @@ pub struct Tip { pub text: String, pub near: Rect, pub since: f32, pub seen: f32
 pub struct Shared {
     pub set: Settings, pub motion: bool, pub th: &'static Theme, pub paint: Paint, pub goal: Paint, pub wins: Vec<Win>, pub front: Option<RECT>, pub front_win: isize, pub full: bool, pub w: f32, pub h: f32, pub scale: f32, pub now: f32, pub acts: Vec<Box<dyn FnOnce(&mut Core)>>, pub tip: Option<Tip>, pub blink: bool, pub cursor: (f32, f32),
     pub vol: Option<(i32, bool)>, pub net: u8, pub bat: Option<(u8, bool)>, pub time: String, pub date: String, pub busy_text: String, pub front_name: String, pub band: [f32; 64], pub level: f32, pub names: HashMap<String, String>, pub popups: Vec<View>, pub test: bool,
-    pub dock: dock::Dock, pub tray: tray::Tray, pub menu: menu::Menu, pub claude_state: u8, pub dock_label: (String, f32, f32), pub launch: crate::launch::Launch, pub panel: crate::panel::Panel, pub media: crate::media::Media, pub widgets: crate::widgets::Widgets, pub opt: crate::opt::Opt, pub over: crate::over::Over, pub ask: crate::ask::Ask, pub point: crate::ask::Point, pub hand: crate::ask::Hand, pub setup: crate::setup::Setup, icons: HashMap<String, Option<Pic>>,
+    pub dock: dock::Dock, pub tray: tray::Tray, pub menu: menu::Menu, pub dock_label: (String, f32, f32), pub launch: crate::launch::Launch, pub panel: crate::panel::Panel, pub media: crate::media::Media, pub widgets: crate::widgets::Widgets, pub opt: crate::opt::Opt, pub over: crate::over::Over, pub setup: crate::setup::Setup, icons: HashMap<String, Option<Pic>>,
 }
 impl Shared {
     pub fn later(&mut self, f: impl FnOnce(&mut Core) + 'static) { self.acts.push(Box::new(f)); }
@@ -78,7 +78,7 @@ fn make(set: Settings) -> Result<Core> {
     let (w, h, dpi) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), GetDpiForSystem()) }; let scale = dpi as f32 / 96.; let th = theme(&set.theme); let paint = Paint::of(look_named(&set.look), sys::accent());
     unsafe { let i = GetModuleHandleW(None)?; RegisterClassW(&WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: i.into(), lpszClassName: w!("HarborRust"), hIcon: LoadIconW(Some(i.into()), PCWSTR(1 as _)).unwrap_or_default(), ..Default::default() }); timeBeginPeriod(1); }
     let wall = Wall::new(&g, w as u32, h as u32)?; let test = std::env::var("HARBOR_TEST").is_ok_and(|v| v == "1");
-    let s = Shared { motion: sys::motion(), th, paint, goal: paint, wins: vec![], front: None, front_win: 0, full: false, w: w as f32 / scale, h: h as f32 / scale, scale, now: 0., acts: vec![], tip: None, blink: false, cursor: (0., 0.), vol: None, net: 1, bat: None, time: String::new(), date: String::new(), busy_text: String::new(), front_name: "Desktop".into(), band: [0.; 64], level: 0., names: Default::default(), popups: vec![], test, dock: Default::default(), tray: Default::default(), menu: Default::default(), claude_state: 0, dock_label: Default::default(), launch: Default::default(), panel: Default::default(), media: Default::default(), widgets: Default::default(), opt: Default::default(), over: Default::default(), ask: Default::default(), point: Default::default(), hand: Default::default(), setup: Default::default(), icons: Default::default(), set };
+    let s = Shared { motion: sys::motion(), th, paint, goal: paint, wins: vec![], front: None, front_win: 0, full: false, w: w as f32 / scale, h: h as f32 / scale, scale, now: 0., acts: vec![], tip: None, blink: false, cursor: (0., 0.), vol: None, net: 1, bat: None, time: String::new(), date: String::new(), busy_text: String::new(), front_name: "Desktop".into(), band: [0.; 64], level: 0., names: Default::default(), popups: vec![], test, dock: Default::default(), tray: Default::default(), menu: Default::default(), dock_label: Default::default(), launch: Default::default(), panel: Default::default(), media: Default::default(), widgets: Default::default(), opt: Default::default(), over: Default::default(), setup: Default::default(), icons: Default::default(), set };
     Ok(Core { g, s, panes: vec![], wall, quit: false, rx, t0: early, guard: None, was: (false, false), reserved: false, big: vec![], taskbar_up: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }, taskbar: sys::taskbar().0 as isize })
 }
 fn follow_mouse(h: HWND) -> Result<()> { unsafe { RegisterRawInputDevices(&[RAWINPUTDEVICE { usUsagePage: 1, usUsage: 2, dwFlags: RIDEV_INPUTSINK, hwndTarget: h }], size_of::<RAWINPUTDEVICE>() as u32) } }
@@ -90,11 +90,11 @@ pub fn run_setup(kind: crate::setup::Kind) -> Result<()> {
 pub fn run() -> Result<()> {
     let mut c = make(Settings::load())?; let test = c.s.test;
     let t0 = c.t0; let mark = |n: &str| if test { sys::log(format!("{n} at {} ms", t0.elapsed().as_millis())) }; c.take_over(); mark("taken over"); clock(&mut c.s); c.s.dock.load(&mut c.s.set); c.open(View::Bar); mark("dock loaded"); c.open(View::Dock); c.reserve(); mark("bars up");
-    desk::OWN_START.store(c.s.set.own_start, Relaxed); desk::HIDE_ICONS.store(c.s.set.hide_icons, Relaxed); desk::CLAUDE.store(c.s.set.claude, Relaxed); c.scene(); let desk = desk::start(); tray::start(); crate::media::start(); crate::widgets::start(); crate::launch::load(&mut c); c.widgets(); if c.s.set.claude { crate::claude::check(); } crate::update::start(); mark("started");
+    desk::OWN_START.store(c.s.set.own_start, Relaxed); desk::HIDE_ICONS.store(c.s.set.hide_icons, Relaxed); c.scene(); let desk = desk::start(); tray::start(); crate::media::start(); crate::widgets::start(); crate::launch::load(&mut c); c.widgets(); crate::update::start(); mark("started");
     follow_mouse(c.pane(View::Bar).unwrap().h)?;
     let _ = std::thread::Builder::new().name("windows".into()).spawn(|| { sys::com(); let mut t = sys::Tracker::default(); loop { let l = t.scan(); on_main(move |c| c.windows(l)); std::thread::sleep(std::time::Duration::from_millis(500)); } });
     let _ = std::thread::Builder::new().name("levels".into()).spawn(|| { sys::com(); loop { let (v, b, n) = (sys::volume(), sys::battery(), network()); on_main(move |c| if (c.s.vol, c.s.bat, c.s.net) != (v, b, n) { (c.s.vol, c.s.bat, c.s.net) = (v, b, n); c.touch(View::Bar); }); std::thread::sleep(std::time::Duration::from_millis(1000)); } });
-    let r = c.turn(); crate::widgets::flush(&mut c); crate::claude::clear(); crate::panel::stop(); desk::stop(); tray::stop(); let _ = desk.join(); c.give_back(); unsafe { timeEndPeriod(1); } r
+    let r = c.turn(); crate::widgets::flush(&mut c); crate::panel::stop(); desk::stop(); tray::stop(); let _ = desk.join(); c.give_back(); unsafe { timeEndPeriod(1); } r
 }
 
 impl Core {
@@ -107,8 +107,8 @@ impl Core {
     /// Where a window goes, in screen units before scaling.
     fn place(&self, v: View) -> Rect {
         let s = &self.s; match v { View::Bar => rect(0., 0., s.w, s.bar_h() + 34.), View::Dock => if s.th.side == Side::Left { rect(0., s.bar_h(), 300., s.h - s.bar_h()) } else { rect(0., s.h - 196., s.w, 196.) }, View::Tip => rect(0., 0., 420., 74.), View::Menu => s.menu.place(s),
-            View::Launcher => { use crate::launch::*; rect((s.w - W) / 2. - M, s.h - crate::ask::room(s) + 2. - H - M, W + 2. * M, H + 2. * M) } View::Panel => { use crate::panel::*; rect(s.w - W - 12. - M, s.bar_h() + 8. - M, W + 2. * M, s.h - s.bar_h() - 110. + 2. * M) } View::Options => { use crate::opt::*; rect((s.w - W) / 2. - M, (s.h - H) / 2. - 10. - M, W + 2. * M, H + 2. * M) }
-            View::Widget(i) => crate::widgets::place(s, i as usize), View::Back | View::Thumbs | View::Overview => crate::over::whole(s.scale), View::Ask => crate::ask::place(s), View::Point => crate::ask::point_place(s), View::Hand => crate::ask::hand_place(s), View::Setup => { use crate::setup::*; rect((s.w - W) / 2. - M, (s.h - H) / 2. - 10. - M, W + 2. * M, H + 2. * M) } }
+            View::Launcher => { use crate::launch::*; rect((s.w - W) / 2. - M, s.h - (if s.th.side == Side::Left { 34. } else { s.set.dock_size + 62. }) + 2. - H - M, W + 2. * M, H + 2. * M) } View::Panel => { use crate::panel::*; rect(s.w - W - 12. - M, s.bar_h() + 8. - M, W + 2. * M, s.h - s.bar_h() - 110. + 2. * M) } View::Options => { use crate::opt::*; rect((s.w - W) / 2. - M, (s.h - H) / 2. - 10. - M, W + 2. * M, H + 2. * M) }
+            View::Widget(i) => crate::widgets::place(s, i as usize), View::Back | View::Thumbs | View::Overview => crate::over::whole(s.scale), View::Setup => { use crate::setup::*; rect((s.w - W) / 2. - M, (s.h - H) / 2. - 10. - M, W + 2. * M, H + 2. * M) } }
     }
     pub fn open(&mut self, v: View) {
         let at = self.place(v); let t = self.now(); let k = self.s.scale; if let Some(p) = self.panes.iter_mut().find(|p| p.view == v) { p.closing = false; if p.shown { p.dirty = true; return; } }
@@ -141,7 +141,7 @@ impl Core {
         surf.begin(); let k = s.scale; let brush = unsafe { surf.dc.SetTransform(&Matrix3x2 { m11: k, m12: 0., m21: 0., m22: k, m31: 0., m32: 0. }); surf.dc.CreateSolidColorBrush(&D2D1_COLOR_F::default(), None).unwrap() }; let dc = surf.dc.clone();
         let (ink, th) = (s.paint, s.th); let mut u = Ui { g: &g, dc: &dc, brush, w: p.at.w, h: p.at.h, scale: k, t, dt, st: &mut p.st, app: s, panels: vec![], regions: vec![], busy: false, slow: false, ink, th, clip: vec![], at: (0., 0.), alpha: 1., open: 1., org: (p.at.x, p.at.y) };
         if !matches!(v, View::Bar | View::Dock) { let (a, b) = th.spring; u.open = if p.closing { u.go_from("open", 1., 0., 620., 50.) } else { u.go_from("open", 0., 1., a, b) }; }
-        match v { View::Bar => bar::draw(&mut u), View::Dock => dock::draw(&mut u), View::Tip => menu::tip(&mut u), View::Menu => menu::draw(&mut u), View::Launcher => crate::launch::draw(&mut u), View::Panel => crate::panel::draw(&mut u), View::Options => crate::opt::draw(&mut u), View::Widget(i) => crate::widgets::draw(&mut u, i), View::Back => crate::over::back(&mut u), View::Thumbs => {} View::Overview => crate::over::draw(&mut u), View::Ask => crate::ask::draw(&mut u), View::Point => crate::ask::point_draw(&mut u), View::Hand => crate::ask::hand_draw(&mut u), View::Setup => crate::setup::draw(&mut u) }
+        match v { View::Bar => bar::draw(&mut u), View::Dock => dock::draw(&mut u), View::Tip => menu::tip(&mut u), View::Menu => menu::draw(&mut u), View::Launcher => crate::launch::draw(&mut u), View::Panel => crate::panel::draw(&mut u), View::Options => crate::opt::draw(&mut u), View::Widget(i) => crate::widgets::draw(&mut u, i), View::Back => crate::over::back(&mut u), View::Thumbs => {} View::Overview => crate::over::draw(&mut u), View::Setup => crate::setup::draw(&mut u) }
         let (panels, regions, busy, slow, open) = (std::mem::take(&mut u.panels), std::mem::take(&mut u.regions), u.busy, u.slow, u.open); p.slow = slow; p.st.events.clear(); p.st.fresh = false; let blink = std::mem::take(&mut s.blink);
         if surf.end().is_err() { sys::log("drawing was interrupted"); } if p.st.regions.len() != regions.len() || p.st.regions.iter().zip(&regions).any(|(a, b)| a.name != b.name || a.id != b.id || a.rect != b.rect || a.on != b.on) { access::update(p.h, &regions, p.org, k); }
         p.st.regions = regions; p.panels = panels; p.busy = busy || events; p.dirty = false; p.drawn = t; if blink { p.st.springs.entry(1).or_default(); } if blink && !p.busy { p.busy = false; }
@@ -183,7 +183,7 @@ impl Core {
         match m {
             WM_DISPLAYCHANGE | WM_DPICHANGED => { if v == View::Bar { self.screen_changed(); } return; } 0x8001 => { if w == 1 { self.reserved_again(); } return; } WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => { if v == View::Bar { self.s.motion = sys::motion(); self.s.goal = Paint::of(look_named(&self.s.set.look), sys::accent()); } return; }
             WM_DROPFILES => { let d = HDROP(w as _); unsafe { let n = DragQueryFileW(d, u32::MAX, None); for i in 0..n { let mut b = [0u16; 1024]; let c = DragQueryFileW(d, i, Some(&mut b)); let f = String::from_utf16_lossy(&b[..c as usize]); dock::pin(self, &f); } DragFinish(d); } return; }
-            WM_CLOSE => { match v { View::Overview => crate::over::leave(self, None), View::Ask => crate::ask::leave(self), View::Options | View::Setup => self.close(v), v if v.brief() => self.close(v), _ => {} } return; } WM_ACTIVATE => { if w & 0xFFFF == 0 && v.takes_keys() && !self.s.test { self.lost_keys(v, l); } return; } _ => {}
+            WM_CLOSE => { match v { View::Overview => crate::over::leave(self, None), View::Options | View::Setup => self.close(v), v if v.brief() => self.close(v), _ => {} } return; } WM_ACTIVATE => { if w & 0xFFFF == 0 && v.takes_keys() && !self.s.test { self.lost_keys(v, l); } return; } _ => {}
         }
         let p = &mut self.panes[i]; p.dirty = true; let st = &mut p.st;
         match m {
@@ -198,7 +198,7 @@ impl Core {
     }
     fn lost_keys(&mut self, v: View, _to: isize) {
         let f = unsafe { GetForegroundWindow() }; let to = self.panes.iter().find(|p| p.h == f).map(|p| p.view); if to == Some(View::Menu) && v != View::Menu { return; }
-        match v { View::Options | View::Setup => {} View::Overview => crate::over::leave(self, None), View::Ask => { let a = &self.s.ask; if a.work.is_none() && !a.text && !a.busy() { crate::ask::leave(self); } } View::Menu => { self.close(v); if to.is_none() { self.close_popups(); } } _ => self.close(v) }
+        match v { View::Options | View::Setup => {} View::Overview => crate::over::leave(self, None), View::Menu => { self.close(v); if to.is_none() { self.close_popups(); } } _ => self.close(v) }
     }
     /// Presses a control by name, for screen readers and tests.
     pub fn push(&mut self, h: isize, id: u64) { if let Some(p) = self.panes.iter_mut().find(|p| p.h.0 as isize == h) { p.st.push = Some(id); let v = p.view; self.draw(v); } }
@@ -210,7 +210,7 @@ impl Core {
         loop {
             unsafe { let mut m = MSG::default(); while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { if m.message == WM_QUIT { return Ok(()); } let _ = TranslateMessage(&m); DispatchMessageW(&m); } }
             let l = EVENTS.with(|e| std::mem::take(&mut *e.borrow_mut())); for e in l { self.event(e); }
-            while let Ok(a) = self.rx.try_recv() { match a { Act::Launcher => self.launcher(), Act::Panel(c) => self.panel(c), Act::Ask => self.ask(), Act::Overview => self.overview(), Act::DeskMenu => menu::desktop(self), Act::Do(f) => f(self) } }
+            while let Ok(a) = self.rx.try_recv() { match a { Act::Launcher => self.launcher(), Act::Panel(c) => self.panel(c), Act::Overview => self.overview(), Act::DeskMenu => menu::desktop(self), Act::Do(f) => f(self) } }
             if self.quit { return Ok(()); } let now = self.now(); if MOVED.replace(false) { self.pointer(); }
             if self.s.setup.on { let lit = self.wall.has(&self.s.set.scene); if lit != self.s.setup.lit { self.s.setup.lit = lit; self.touch(View::Setup); } if self.pane(View::Setup).is_none() { self.open(View::Setup); follow_mouse(self.pane(View::Setup).unwrap().h)?; self.pointer(); } } else if now - watch > 0.12 { watch = now; self.watch(); } if self.s.test { crate::test::orders(self); } if now - slow > 1. && !self.s.setup.on { slow = now; self.slow(); }
             let mut drew = false; if self.s.paint != self.s.goal { let to = self.s.goal; self.s.paint.toward(&to, if self.s.motion { 0.13 } else { 1. }); self.touch_all(); }
@@ -239,10 +239,10 @@ impl Core {
         if !f.is_invalid() && !mine && unsafe { !IsIconic(f).as_bool() && IsWindowVisible(f).as_bool() } && !matches!(sys::class(f).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Windows.UI.Core.CoreWindow" | "XamlExplorerHostIslandWindow") && let Some(r) = sys::area(f) { self.s.front = Some(r); full = r.left <= 0 && r.top <= 0 && r.right as f32 >= self.s.w * k && r.bottom as f32 >= self.s.h * k; }
         if !mine && self.s.front_win != f.0 as isize { self.s.front_win = f.0 as isize; let v = self.s.front_win; if self.s.dock.update(&self.s.wins, v) { self.touch(View::Dock); } self.name_front(); }
         if full != self.s.full { self.s.full = full; desk::FULL.store(full, Relaxed); if let Some(p) = self.pane(View::Bar) { let h = p.h; unsafe { let _ = ShowWindow(h, if full { SW_HIDE } else { SW_SHOWNOACTIVATE }); } p.shown = !full; } }
-        if dock::watch(self) { self.touch(View::Dock); } crate::ask::point_watch(self);
+        if dock::watch(self) { self.touch(View::Dock); }
     }
     fn slow(&mut self) {
-        if self.s.set.hide_taskbar { sys::show_taskbar(false); } if self.s.set.hide_icons && sys::icons_shown() { sys::show_icons(false); } let was = (self.s.time.clone(), self.s.date.clone()); clock(&mut self.s); if was != (self.s.time.clone(), self.s.date.clone()) { self.touch(View::Bar); } if self.s.tray.tidy() { self.touch(View::Bar); } crate::widgets::tick(self); if !self.is_open(View::Ask) { crate::claude::rest(); }
+        if self.s.set.hide_taskbar { sys::show_taskbar(false); } if self.s.set.hide_icons && sys::icons_shown() { sys::show_icons(false); } let was = (self.s.time.clone(), self.s.date.clone()); clock(&mut self.s); if was != (self.s.time.clone(), self.s.date.clone()) { self.touch(View::Bar); } if self.s.tray.tidy() { self.touch(View::Bar); } crate::widgets::tick(self);
     }
 
     // ---- standing in for Windows ----

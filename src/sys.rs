@@ -105,13 +105,6 @@ unsafe fn bits(b: HBITMAP) -> Option<Pic> {
         if v.chunks_exact(4).all(|p| p[3] == 0) { for p in v.chunks_exact_mut(4) { p[3] = 255; } } Some(Pic::new(w as u32, hh as u32, v))
     }
 }
-/// Part of the screen as it looks now, kept in memory only.
-pub fn grab(x: i32, y: i32, w: i32, hh: i32) -> Option<Pic> {
-    unsafe {
-        let s = GetDC(None); let dc = CreateCompatibleDC(Some(s)); let b = CreateCompatibleBitmap(s, w, hh); let old = SelectObject(dc, b.into()); let ok = BitBlt(dc, 0, 0, w, hh, Some(s), x, y, SRCCOPY | CAPTUREBLT).is_ok(); SelectObject(dc, old);
-        let p = if ok { bits(b) } else { None }; let _ = DeleteObject(b.into()); let _ = DeleteDC(dc); ReleaseDC(None, s); p
-    }
-}
 /// A picture file, decoded and scaled to cover a size.
 pub fn load_cover(path: &str, w: u32, hh: u32) -> Option<Pic> {
     use windows::Win32::Graphics::Imaging::*;

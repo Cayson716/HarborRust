@@ -3,7 +3,7 @@ use crate::{Core, View, core::on_main, disp, gfx::*, menu::{self, item, sep}, sy
 use std::{path::Path, sync::atomic::{AtomicU32, Ordering::Relaxed}};
 use windows::{Win32::{System::{Com::*, Power::SetSuspendState, Shutdown::LockWorkStation}, UI::Shell::*}, core::*};
 
-#[derive(Clone, PartialEq, Debug)] pub enum Do { App(String), Pin(String), Space(String), Options, Page(&'static str), File(String), Ask(String) }
+#[derive(Clone, PartialEq, Debug)] pub enum Do { App(String), Pin(String), Space(String), Options, Page(&'static str), File(String) }
 #[derive(Clone)] pub struct Entry { pub name: String, pub kind: &'static str, pub glyph: &'static str, pub icon: Option<Pic>, pub run: Do }
 #[derive(Default)] pub struct Launch { pub apps: Vec<Entry>, loading: bool, letter: Option<char>, at: usize, moved: bool, q: String, hits: Vec<Entry>, files: Vec<Entry>, spots: Vec<Rect>, body: f32 }
 const CLUTTER: [&str; 8] = ["uninstall", "readme", "website", "manual", "documentation", "license", " faq", " help"];
@@ -21,11 +21,9 @@ pub fn load(c: &mut Core) {
         if !l.is_empty() { let mut l = l; let first = l.iter().all(|e| e.icon.is_none()); if first { let q = l.clone(); on_main(move |c| c.s.launch.apps = q); } for e in &mut l { if e.icon.is_none() && let Do::App(p) = &e.run { e.icon = sys::icon(&format!("shell:AppsFolder\\{p}"), 96); } } on_main(move |c| { c.s.launch.apps = l; c.s.launch.loading = false; c.touch(View::Launcher); }); } else { on_main(|c| c.s.launch.loading = false); } });
 }
 fn rank(n: &str, q: &str) -> u8 { let n = n.to_lowercase(); if n == q { 0 } else if n.starts_with(q) { 1 } else if n.split([' ', '-']).any(|w| w.starts_with(q)) { 2 } else if n.contains(q) { 3 } else { 9 } }
-/// The app that best fits a name, for Claude.
-pub fn named(c: &Core, q: &str) -> Option<Entry> { let q = q.trim().to_lowercase(); if q.is_empty() { return None; } c.s.launch.apps.iter().filter(|a| rank(&a.name, &q) < 9).min_by_key(|a| (rank(&a.name, &q), a.name.len())).cloned() }
 
 pub fn run(c: &mut Core, d: Do) {
-    match d { Do::App(id) => { sys::go("explorer.exe", format!("shell:AppsFolder\\{id}")); *c.s.set.used.entry(id).or_insert(0) += 1; c.s.set.save(); } Do::Pin(p) => if let Some(a) = c.s.dock.apps().find(|a| a.path == p) { a.launch(); }, Do::Space(n) => c.workspace(&n), Do::Options => c.options("General"), Do::Page(u) => sys::go(format!("ms-settings:{u}"), ""), Do::File(p) => sys::go(p, ""), Do::Ask(q) => c.ask_now(&q) }
+    match d { Do::App(id) => { sys::go("explorer.exe", format!("shell:AppsFolder\\{id}")); *c.s.set.used.entry(id).or_insert(0) += 1; c.s.set.save(); } Do::Pin(p) => if let Some(a) = c.s.dock.apps().find(|a| a.path == p) { a.launch(); }, Do::Space(n) => c.workspace(&n), Do::Options => c.options("General"), Do::Page(u) => sys::go(format!("ms-settings:{u}"), ""), Do::File(p) => sys::go(p, "") }
 }
 
 fn search(u: &mut Ui) {
@@ -33,7 +31,7 @@ fn search(u: &mut Ui) {
     let mut v: Vec<Entry> = s.set.spaces().iter().filter(|w| rank(&w.name, &low) < 3).take(2).map(|w| Entry { name: w.name.clone(), kind: "Workspace", glyph: "\u{E7C4}", icon: None, run: Do::Space(w.name.clone()) }).collect(); if rank("Harbor settings", &low) < 9 { v.push(Entry { name: "Harbor settings".into(), kind: "Harbor", glyph: "\u{E713}", icon: None, run: Do::Options }); }
     let mut a: Vec<&Entry> = s.launch.apps.iter().filter(|a| rank(&a.name, &low) < 9).collect(); a.sort_by_key(|a| (rank(&a.name, &low), std::cmp::Reverse(if let Do::App(i) = &a.run { used.get(i).copied().unwrap_or(0) } else { 0 }))); v.extend(a.into_iter().take(6).cloned());
     v.extend(PAGES.iter().filter(|p| rank(p.0, &low) < 9 || low.len() > 2 && p.2.contains(&low)).take(3).map(|p| Entry { name: p.0.into(), kind: "Setting", glyph: "\u{E713}", icon: None, run: Do::Page(p.1) }));
-    v.sort_by_key(|e| rank(&e.name, &low)); v.reverse(); if s.set.claude && s.claude_state == 3 && q.contains(' ') { v.insert(0, Entry { name: q.clone(), kind: "Ask Claude", glyph: "\u{E8BD}", icon: None, run: Do::Ask(q.clone()) }); }      // best match last, next to where you type
+    v.sort_by_key(|e| rank(&e.name, &low)); v.reverse();      // best match last, next to where you type
     s.launch.at = v.len().saturating_sub(1); s.launch.hits = v;
     if q.chars().count() > 1 { std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(220)); if ASK.load(Relaxed) != n { return; } sys::com(); let l: Vec<Entry> = match disp::files(&q) { Ok(l) => l, Err(e) => { sys::log(format!("file search: {e}")); vec![] } }.into_iter().map(|(name, p)| Entry { kind: if Path::new(&p).is_dir() { "Folder" } else { "File" }, icon: sys::icon(&p, 64), name, glyph: "", run: Do::File(p) }).collect(); on_main(move |c| if ASK.load(Relaxed) == n { c.s.launch.at += l.len(); if c.s.launch.hits.is_empty() { c.s.launch.at = l.len().saturating_sub(1); } c.s.launch.files = l; c.touch(View::Launcher); }); }); }
 }

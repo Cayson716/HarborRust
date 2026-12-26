@@ -1,4 +1,4 @@
-//! A text box: typing, selecting, copy and paste. Used by the launcher, notes, settings and the ask bar.
+//! A text box: typing, selecting, copy and paste. Used by the launcher, notes and settings.
 use crate::{ui::*, gfx::*};
 use windows::{Win32::{Foundation::*, Graphics::{Direct2D::*, DirectWrite::*}, System::{DataExchange::*, Memory::*, Ole::CF_UNICODETEXT}}, core::*};
 use windows_numerics::Vector2;

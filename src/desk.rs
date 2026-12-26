@@ -5,7 +5,7 @@ use std::sync::{Mutex, atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::Re
 use windows::{Win32::{Foundation::*, Graphics::Gdi::*, System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId}, UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*}}, core::*};
 
 pub const OURS: usize = 0x48524252;
-pub static OWN_START: AtomicBool = AtomicBool::new(true); pub static HIDE_ICONS: AtomicBool = AtomicBool::new(true); pub static CLAUDE: AtomicBool = AtomicBool::new(true); pub static FULL: AtomicBool = AtomicBool::new(false);
+pub static OWN_START: AtomicBool = AtomicBool::new(true); pub static HIDE_ICONS: AtomicBool = AtomicBool::new(true); pub static FULL: AtomicBool = AtomicBool::new(false);
 static HOOK: AtomicIsize = AtomicIsize::new(0); static SHEET: AtomicIsize = AtomicIsize::new(0); static THREAD: AtomicU32 = AtomicU32::new(0); static DOWN: AtomicBool = AtomicBool::new(false); static ALONE: AtomicBool = AtomicBool::new(false);
 /// Screens that should have a wallpaper window, and the windows made for them.
 pub static WANT: Mutex<Vec<[i32; 4]>> = Mutex::new(vec![]); pub static WALLS: Mutex<Vec<([i32; 4], isize)>> = Mutex::new(vec![]);
@@ -33,7 +33,7 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             else if win { let t = DOWN.swap(false, Relaxed) && ALONE.load(Relaxed) && !FULL.load(Relaxed); if t { tap(0xE8, false); tap(0xE8, true); tap(k.vkCode as u16, true); wake(Act::Launcher); return LRESULT(1); } }     // a do-nothing key first, so Windows does not open Start
             else if press && DOWN.load(Relaxed) {
                 ALONE.store(false, Relaxed);
-                let a = match k.vkCode { 0x53 | 0x51 => Some(Act::Launcher), 0x41 => Some(Act::Panel(false)), 0x4E => Some(Act::Panel(true)), 0x43 if CLAUDE.load(Relaxed) => Some(Act::Ask), 9 => Some(Act::Overview), _ => None };
+                let a = match k.vkCode { 0x53 | 0x51 => Some(Act::Launcher), 0x41 => Some(Act::Panel(false)), 0x4E => Some(Act::Panel(true)), 9 => Some(Act::Overview), _ => None };
                 if let Some(a) = a && !FULL.load(Relaxed) && ![0x10, 0x11, 0x12].iter().any(|k| sys::held(*k)) { tap(0xE8, false); tap(0xE8, true); wake(a); return LRESULT(1); }
             }
         }
