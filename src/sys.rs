@@ -147,6 +147,12 @@ pub fn taskbar() -> HWND { unsafe { let mut w = FindWindowExW(None, None, w!("Sh
 pub fn auto_hide() -> bool { unsafe { let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, ..Default::default() }; SHAppBarMessage(ABM_GETSTATE, &mut d) as u32 & ABS_AUTOHIDE != 0 } }
 pub fn set_auto_hide(on: bool) { unsafe { let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: taskbar(), lParam: LPARAM(if on { 1 } else { 2 }), ..Default::default() }; SHAppBarMessage(ABM_SETSTATE, &mut d); } }
 pub fn show_taskbar(on: bool) { let w = taskbar(); unsafe { if !w.is_invalid() && IsWindowVisible(w).as_bool() != on { let _ = ShowWindow(w, if on { SW_SHOW } else { SW_HIDE }); } } }
+/// Maximised the normal way, which is not fullscreen even where nothing else takes up space.
+pub fn maximised(w: HWND) -> bool { unsafe { IsZoomed(w).as_bool() && GetWindowLongPtrW(w, GWL_STYLE) as u32 & (WS_CAPTION.0 | WS_THICKFRAME.0) != 0 } }
+/// Where the space for windows starts on the screen at a point.
+pub fn work_top(x: i32, y: i32) -> Option<i32> { unsafe { let m = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST); let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() }; GetMonitorInfoW(m, &mut i).as_bool().then_some(i.rcWork.top) } }
+/// The Windows taskbars on your other screens.
+pub fn show_others(on: bool) { unsafe { let mut w = HWND::default(); while let Ok(n) = FindWindowExW(None, (!w.is_invalid()).then_some(w), w!("Shell_SecondaryTrayWnd"), None) { if n.is_invalid() { break; } w = n; if IsWindowVisible(w).as_bool() != on { let _ = ShowWindow(w, if on { SW_SHOWNA } else { SW_HIDE }); } } } }
 pub fn icon_host() -> (HWND, HWND) {
     unsafe extern "system" fn each(w: HWND, l: LPARAM) -> BOOL { unsafe { let v = FindWindowExW(Some(w), None, w!("SHELLDLL_DefView"), None).unwrap_or_default(); if !v.is_invalid() { *(l.0 as *mut HWND) = v; return false.into(); } true.into() } }
     unsafe { let mut v = FindWindowExW(FindWindowW(w!("Progman"), None).ok(), None, w!("SHELLDLL_DefView"), None).unwrap_or_default(); if v.is_invalid() { let _ = EnumWindows(Some(each), LPARAM(&mut v as *mut _ as isize)); } (if v.is_invalid() { v } else { GetParent(v).unwrap_or_default() }, v) }

@@ -8,16 +8,22 @@ struct Msg { action: u32, h: isize, id: u32, guid: u128, flags: u32, cb: u32, ve
 struct Entry { h: isize, id: u32, guid: u128, cb: u32, version: u32, tip: String, exe: String, hidden: bool, icon: Option<(Pic, bool)>, key: usize, moved: f32, twice: bool }
 #[derive(Default)] pub struct Tray { all: Vec<Entry>, pub open: bool, next: usize }
 static PLACES: Mutex<Vec<(isize, u32, u128, [i32; 4])>> = Mutex::new(vec![]); static MINE: AtomicIsize = AtomicIsize::new(0); static REAL: AtomicIsize = AtomicIsize::new(0); static THREAD: AtomicU32 = AtomicU32::new(0);
+static ASIDE: Mutex<()> = Mutex::new(());
 static DONE: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
 
 pub fn start() {
     *DONE.lock().unwrap() = std::thread::Builder::new().name("tray".into()).spawn(|| unsafe {
         THREAD.store(GetCurrentThreadId(), Relaxed); REAL.store(sys::taskbar().0 as isize, Relaxed); let i = GetModuleHandleW(None).unwrap(); RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(handle), hInstance: i.into(), lpszClassName: w!("Shell_TrayWnd"), ..Default::default() });
         let Ok(h) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Shell_TrayWnd"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(i.into()), None) else { return }; MINE.store(h.0 as isize, Relaxed); let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None); lead();
-        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0)); SetTimer(None, 0, 150, None); let mut m = MSG::default(); while GetMessageW(&mut m, None, 0, 0).as_bool() { if m.message == WM_TIMER { lead(); } DispatchMessageW(&m); } let _ = DestroyWindow(h);
+        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0)); SetTimer(None, 0, 150, None); let mut m = MSG::default(); while GetMessageW(&mut m, None, 0, 0).as_bool() { if m.message == WM_TIMER && let Ok(_g) = ASIDE.try_lock() { lead(); } DispatchMessageW(&m); } let _ = DestroyWindow(h);
     }).ok();
 }
 pub fn stop() { unsafe { let _ = PostThreadMessageW(THREAD.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)); } if let Some(t) = DONE.lock().unwrap().take() { let _ = t.join(); } }
+/// Steps behind the real taskbar while Harbor asks it for space. Those requests carry memory only the window found first can open, so they can't be passed on.
+pub fn aside<T>(f: impl FnOnce() -> T) -> T {
+    let _g = ASIDE.lock().unwrap(); let m = MINE.load(Relaxed); if m == 0 { return f(); }
+    unsafe { let _ = SetWindowPos(sys::h(m), Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } let r = f(); lead(); r
+}
 fn lead() { unsafe { let m = sys::h(MINE.load(Relaxed)); if FindWindowW(w!("Shell_TrayWnd"), None).unwrap_or_default() != m { let _ = SetWindowPos(m, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } if !IsWindow(Some(sys::h(REAL.load(Relaxed)))).as_bool() { REAL.store(sys::taskbar().0 as isize, Relaxed); } } }
 unsafe fn pass(m: u32, w: WPARAM, l: LPARAM) -> LRESULT { unsafe { let r = REAL.load(Relaxed); let mut out = 0usize; if r != 0 { SendMessageTimeoutW(sys::h(r), m, w, l, SMTO_ABORTIFHUNG, 3000, Some(&mut out)); } LRESULT(out as isize) } }
 unsafe extern "system" fn handle(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -65,6 +71,6 @@ fn tinted(p: &Pic, c: Color) -> Pic { thread_local! { static T: std::cell::RefCe
 fn tell(e: &Entry, what: u32) { if e.cb == 0 { return; } let p = sys::cursor(); unsafe { let _ = if e.version == 4 { SendNotifyMessageW(sys::h(e.h), e.cb, WPARAM((p.y << 16 | p.x & 0xFFFF) as usize), LPARAM((e.id << 16 | what) as i32 as isize)) } else { SendNotifyMessageW(sys::h(e.h), e.cb, WPARAM(e.id as usize), LPARAM(what as isize)) }; } }
 /// Clicks, passed on the way the taskbar would.
 pub fn events(u: &mut Ui, i: usize, h: &Hit, r: Rect) {
-    let k = u.scale; let t = u.t; let e = &mut u.app.tray.all[i]; { let q = [(r.x * k) as i32, (r.y * k) as i32, (r.right() * k) as i32, (r.bottom() * k) as i32]; let mut p = PLACES.lock().unwrap(); match p.iter_mut().find(|p| p.0 == e.h && p.1 == e.id && p.2 == e.guid) { Some(p) => p.3 = q, None => p.push((e.h, e.id, e.guid, q)) } }
+    let k = u.scale; let t = u.t; let here = u.screen == 0 || h.over; let e = &mut u.app.tray.all[i]; if here { let q = [(r.x * k) as i32, (r.y * k) as i32, (r.right() * k) as i32, (r.bottom() * k) as i32]; let mut p = PLACES.lock().unwrap(); match p.iter_mut().find(|p| p.0 == e.h && p.1 == e.id && p.2 == e.guid) { Some(p) => p.3 = q, None => p.push((e.h, e.id, e.guid, q)) } }
     let front = |e: &Entry| unsafe { let _ = AllowSetForegroundWindow(sys::pid_of(sys::h(e.h))); }; if h.over && t - e.moved > 0.06 { e.moved = t; tell(e, 0x200); } if h.pressed { front(e); e.twice = h.double; tell(e, if h.double { 0x203 } else { 0x201 }); } if h.click { front(e); tell(e, 0x202); if e.version >= 3 && !e.twice { tell(e, 0x400); } e.twice = false; } if h.right { front(e); tell(e, 0x204); tell(e, 0x205); if e.version >= 3 { tell(e, 0x7B); } } if h.middle { tell(e, 0x207); tell(e, 0x208); }
 }

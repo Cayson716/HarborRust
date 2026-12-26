@@ -43,7 +43,7 @@ thread_local! { static PICS: RefCell<HashMap<u64, (ID2D1Bitmap1, u64)>> = RefCel
 
 pub struct Ui<'a> {
     pub g: &'a Rc<Gfx>, pub dc: &'a ID2D1DeviceContext, pub brush: ID2D1SolidColorBrush, pub w: f32, pub h: f32, pub scale: f32, pub t: f32, pub dt: f32,
-    pub st: &'a mut State, pub app: &'a mut Shared, pub panels: Vec<Panel>, pub regions: Vec<Region>, pub busy: bool, pub slow: bool, pub ink: Paint, pub th: &'static Theme, pub clip: Vec<Rect>, pub at: (f32, f32), pub alpha: f32, pub open: f32, pub org: (f32, f32),
+    pub st: &'a mut State, pub app: &'a mut Shared, pub panels: Vec<Panel>, pub regions: Vec<Region>, pub busy: bool, pub slow: bool, pub ink: Paint, pub th: &'static Theme, pub clip: Vec<Rect>, pub at: (f32, f32), pub alpha: f32, pub open: f32, pub org: (f32, f32), pub screen: usize,
 }
 
 fn col(c: Color) -> D2D1_COLOR_F { D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: c[3] } }

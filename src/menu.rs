@@ -49,7 +49,7 @@ fn rows(u: &mut Ui, of: Option<usize>, r: Rect, chosen: &mut Option<(usize, Opti
 }
 
 pub fn tip(u: &mut Ui) {
-    let Some(t) = &u.app.tip else { return }; let (s, near) = (t.text.clone(), t.near); let w = (u.measure(&s, 0, 12.5) + 24.).min(380.); let below = near.y < u.app.h / 2.; let x = (near.mid().0 - w / 2.).clamp(8., u.app.w - w - 8.); let y = if below { near.bottom() + 9. } else { near.y - 39. };
+    let Some(t) = &u.app.tip else { return }; let (s, near) = (t.text.clone(), t.near); let w = (u.measure(&s, 0, 12.5) + 24.).min(380.); let sc = u.app.screens[u.app.screen_at(near.mid())]; let below = near.y < sc.y + sc.h / 2.; let x = (near.mid().0 - w / 2.).clamp(sc.x + 8., sc.right() - w - 8.); let y = if below { near.bottom() + 9. } else { near.y - 39. };
     let at = rect(x - 20., y - 20., 420., 74.); if (u.org.0 - at.x).abs() > 0.5 || (u.org.1 - at.y).abs() > 0.5 { u.app.later(move |c| c.move_to(View::Tip, at)); } let o = u.open; let ink = u.ink; sheet(u, rect(20., 20., w, 30.), 10., (20. + w / 2., if below { 20. } else { 50. }), o, |u, r| u.text(&s, r, 0, 12.5, ink.ink, MID));
 }
 

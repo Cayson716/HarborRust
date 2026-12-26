@@ -11,7 +11,7 @@ fn main() {
     if a.first().is_none_or(|x| x != "--guard" && x != "--quit") && setup::begin(&a) { return; }
     // helper copy: waits for Harbor to end for any reason, then puts Windows back the way it was
     if let [g, id, auto, icons] = &a[..] && g == "--guard" {
-        unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, id.parse().unwrap_or(0)) { WaitForSingleObject(p, INFINITE); } } sys::set_auto_hide(auto == "true"); sys::show_taskbar(true); if icons == "true" { sys::show_icons(true); } return;
+        unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, id.parse().unwrap_or(0)) { WaitForSingleObject(p, INFINITE); } } sys::set_auto_hide(auto == "true"); sys::show_taskbar(true); sys::show_others(true); if icons == "true" { sys::show_icons(true); } return;
     }
     let stop = unsafe { CreateEventW(None, false, false, w!("HarborRustQuit")).unwrap() }; if a.first().is_some_and(|x| x == "--quit") { unsafe { let _ = SetEvent(stop); } return; }
     let test = std::env::var("HARBOR_TEST").is_ok_and(|v| v == "1"); let lock = || unsafe { let m = CreateMutexW(None, true, w!("HarborDesktop")); let busy = GetLastError() == ERROR_ALREADY_EXISTS; if busy && let Ok(m) = &m { let _ = CloseHandle(*m); } !busy };

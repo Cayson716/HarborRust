@@ -22,6 +22,8 @@ A desktop environment for Windows 11, written in Rust. Harbor covers the taskbar
 
 They also work over fullscreen games, and closing the launcher takes you back to the game. A game that runs as administrator keeps the keyboard to itself, so there Windows opens its own Start menu.
 
+The dock and top bar show on every screen, and the launcher, quick settings and menus open on the one you are using. To keep them on your main screen only, turn off **Show on every screen** in Harbor settings, under Dock and bar.
+
 You can give these back to Windows in Harbor settings, under Shortcuts.
 
 ## Install
@@ -55,7 +57,7 @@ Copies that come from a release ask GitHub for a new version a few times a day a
 
 ## Good to know
 
-- Harbor is young. It has been tested on one PC with Windows 11 (build 26200) and two 1080p screens.
+- Harbor is young. It has been tested on one PC with Windows 11 (build 26200) and two 1080p screens. Every screen uses the main screen's scaling, so on a screen set to a different one things can look too big or too small.
 - Windows running as administrator may refuse to be moved or closed by Harbor.
 - It hides the taskbar rather than removing it. A small helper brings it back even if Harbor crashes.
 

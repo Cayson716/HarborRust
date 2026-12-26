@@ -24,4 +24,4 @@ pub fn card(u: &mut Ui, r: Rect, key: &str) {
     let y = r.bottom() - 34.; let mut bx = if big { x + w / 2. - 57. } else { x - 8. }; for (i, (g, n, ok)) in [("\u{E892}", "Previous", back), (if playing { "\u{E769}" } else { "\u{E768}" }, if playing { "Pause" } else { "Play" }, true), ("\u{E893}", "Next", next)].iter().enumerate() { u.with_move(0., 0., 1., (0., 0.), if *ok { 1. } else { 0.35 }, |u| if u.glyph((key, "mb", i), rect(bx, y, 36., 34.), g, if i == 1 { 18. } else { 14. }, n, false) && *ok { tell([1, 0, 2][i]); }); bx += 39.; }
     if !big && len > 0. { u.text(&format!("{} / {}", clock(at), clock(len)), rect(bx, y, r.right() - bx, 34.), 0, 11.5, ink.dim, RIGHT); }
 }
-impl Core { pub fn media_changed(&mut self) { for v in self.panes.iter().map(|p| p.view).collect::<Vec<_>>() { if matches!(v, View::Bar | View::Panel | View::Widget(_)) { self.touch(v); } } } }
+impl Core { pub fn media_changed(&mut self) { for v in self.panes.iter().map(|p| p.view).collect::<Vec<_>>() { if v.is_bar() || matches!(v, View::Panel | View::Widget(_)) { self.touch(v); } } } }
