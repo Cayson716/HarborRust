@@ -84,14 +84,19 @@ impl AppEntry {
         same(&self.id, &w.id) || same(&self.exe, &w.exe) || same(&self.proc_, file(&w.exe))
             || !self.exe.is_empty() && same(file(&self.exe), file(&w.exe)) && w.exe.to_lowercase().starts_with(&(self.exe[..self.exe.len() - file(&self.exe).len()].to_lowercase()))
     }
-    pub fn launch(&self) { let p = self.path.clone(); std::thread::spawn(move || { com(); if p.starts_with("shell:") { run("explorer.exe", &p, ""); } else { let d = if p.to_lowercase().ends_with(".exe") { Path::new(&p).parent().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default() } else { String::new() }; run(&p, "", &d); } }); }
+    pub fn launch(&self) { opened(); let p = self.path.clone(); std::thread::spawn(move || { com(); if p.starts_with("shell:") { run("explorer.exe", &p, ""); } else { let d = if p.to_lowercase().ends_with(".exe") { Path::new(&p).parent().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default() } else { String::new() }; run(&p, "", &d); } }); }
 }
 pub fn shortcut(p: &str) -> (String, String) {
     (|| -> Result<(String, String)> { unsafe { let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?; l.cast::<IPersistFile>()?.Load(&HSTRING::from(p), STGM_READ)?; let (mut a, mut b) = ([0u16; 1024], [0u16; 1024]); let _ = l.GetPath(&mut a, std::ptr::null_mut(), 0); let _ = l.GetArguments(&mut b); let s = |x: &[u16]| String::from_utf16_lossy(&x[..x.iter().position(|c| *c == 0).unwrap_or(0)]); Ok((s(&a), s(&b))) } })().unwrap_or_default()
 }
+/// Ends the program once everything is saved and given back. A normal exit unloads DirectX while threads still hold parts of it, which Windows logs as a crash.
+pub fn end(code: u32) -> ! { unsafe { let _ = windows::Win32::System::Threading::TerminateProcess(windows::Win32::System::Threading::GetCurrentProcess(), code); } std::process::exit(code as i32) }
+/// Set when something was opened, so that closing Harbor's launcher does not put a game back in front of it.
+pub static OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn opened() { OPENED.store(true, std::sync::atomic::Ordering::Relaxed); }
 pub fn run(f: &str, args: &str, dir: &str) -> bool { unsafe { let r = ShellExecuteW(None, None, &HSTRING::from(f), &HSTRING::from(args), &HSTRING::from(dir), SW_SHOWNORMAL); if (r.0 as isize) <= 32 { log(format!("could not start {f}: {}", r.0 as isize)); false } else { true } } }
 /// Starts something without making the interface wait for it.
-pub fn go(f: impl Into<String>, args: impl Into<String>) { let (f, a) = (f.into(), args.into()); std::thread::spawn(move || { com(); run(&f, &a, ""); }); }
+pub fn go(f: impl Into<String>, args: impl Into<String>) { opened(); let (f, a) = (f.into(), args.into()); std::thread::spawn(move || { com(); run(&f, &a, ""); }); }
 
 /// The shell's own icon for a file, shortcut or Store app, transparency kept.
 pub fn icon(path: &str, px: i32) -> Option<Pic> {
@@ -126,7 +131,7 @@ unsafe fn decode(f: &windows::Win32::Graphics::Imaging::IWICImagingFactory, d: &
 }
 pub fn wallpaper_file() -> String { let mut b = [0u16; 1024]; unsafe { let _ = SystemParametersInfoW(SPI_GETDESKWALLPAPER, 1024, Some(b.as_mut_ptr() as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)); } String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]) }
 
-pub fn activate(v: isize) { unsafe { let w = h(v); if IsIconic(w).as_bool() { let _ = ShowWindowAsync(w, SW_RESTORE); } if !SetForegroundWindow(w).as_bool() { SwitchToThisWindow(w, true); } } }
+pub fn activate(v: isize) { opened(); unsafe { let w = h(v); if IsIconic(w).as_bool() { let _ = ShowWindowAsync(w, SW_RESTORE); } if !SetForegroundWindow(w).as_bool() { SwitchToThisWindow(w, true); } } }
 /// Gives one of our own windows the keyboard after you asked for it. Windows sometimes refuses the plain way.
 pub fn take_keyboard(w: HWND) {
     unsafe {

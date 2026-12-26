@@ -41,7 +41,7 @@ pub fn begin(a: &[String]) -> bool {
     let t = if remove { me.parent().map(Path::to_path_buf).unwrap_or_default() } else { temp() }; crate::set::use_dir(&t.join("work").to_string_lossy()); let _ = data_dir(); if let Some((d, _)) = installed() { copy_all(&d.join("data\\shaders"), &data_dir().join("shaders")); }
     let r = if quiet { if remove { take_away(true) } else { put(has("--login")) } } else { crate::core::run_setup(if remove { Kind::Remove } else { Kind::Install }).map_err(|e| { let s = format!("Harbor's setup window couldn't open: {e}"); tell(&s); s }) };
     if remove && t.file_name().is_some_and(|n| n.to_string_lossy().starts_with("HarborSetup-")) { let _ = Command::new("cmd").raw_arg(format!("/d /c ping -n 3 127.0.0.1 >nul & rd /s /q \"{}\"", t.display())).current_dir(std::env::temp_dir()).creation_flags(0x08000000).spawn(); } else if !remove { let _ = fs::remove_dir_all(&t); }
-    std::process::exit(r.is_err() as i32)
+    sys::end(r.is_err() as u32)
 }
 fn tell(s: &str) { unsafe { MessageBoxW(None, &HSTRING::from(s), w!("Harbor"), MB_OK | MB_ICONERROR); } }
 

@@ -25,7 +25,7 @@ impl View {
 pub struct Tip { pub text: String, pub near: Rect, pub since: f32, pub seen: f32 }
 /// What every window can see and change while it draws.
 pub struct Shared {
-    pub set: Settings, pub motion: bool, pub th: &'static Theme, pub paint: Paint, pub goal: Paint, pub wins: Vec<Win>, pub front: Option<RECT>, pub front_win: isize, pub full: bool, pub w: f32, pub h: f32, pub scale: f32, pub now: f32, pub acts: Vec<Box<dyn FnOnce(&mut Core)>>, pub tip: Option<Tip>, pub blink: bool, pub cursor: (f32, f32),
+    pub set: Settings, pub motion: bool, pub th: &'static Theme, pub paint: Paint, pub goal: Paint, pub wins: Vec<Win>, pub front: Option<RECT>, pub front_win: isize, pub full: bool, pub game: isize, pub w: f32, pub h: f32, pub scale: f32, pub now: f32, pub acts: Vec<Box<dyn FnOnce(&mut Core)>>, pub tip: Option<Tip>, pub blink: bool, pub cursor: (f32, f32),
     pub vol: Option<(i32, bool)>, pub net: u8, pub bat: Option<(u8, bool)>, pub time: String, pub date: String, pub busy_text: String, pub front_name: String, pub band: [f32; 64], pub level: f32, pub names: HashMap<String, String>, pub popups: Vec<View>, pub test: bool,
     pub dock: dock::Dock, pub tray: tray::Tray, pub menu: menu::Menu, pub dock_label: (String, f32, f32), pub launch: crate::launch::Launch, pub panel: crate::panel::Panel, pub media: crate::media::Media, pub widgets: crate::widgets::Widgets, pub opt: crate::opt::Opt, pub over: crate::over::Over, pub setup: crate::setup::Setup, icons: HashMap<String, Option<Pic>>,
 }
@@ -78,7 +78,7 @@ fn make(set: Settings) -> Result<Core> {
     let (w, h, dpi) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), GetDpiForSystem()) }; let scale = dpi as f32 / 96.; let th = theme(&set.theme); let paint = Paint::of(look_named(&set.look), sys::accent());
     unsafe { let i = GetModuleHandleW(None)?; RegisterClassW(&WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: i.into(), lpszClassName: w!("HarborRust"), hIcon: LoadIconW(Some(i.into()), PCWSTR(1 as _)).unwrap_or_default(), ..Default::default() }); timeBeginPeriod(1); }
     let wall = Wall::new(&g, w as u32, h as u32)?; let test = std::env::var("HARBOR_TEST").is_ok_and(|v| v == "1");
-    let s = Shared { motion: sys::motion(), th, paint, goal: paint, wins: vec![], front: None, front_win: 0, full: false, w: w as f32 / scale, h: h as f32 / scale, scale, now: 0., acts: vec![], tip: None, blink: false, cursor: (0., 0.), vol: None, net: 1, bat: None, time: String::new(), date: String::new(), busy_text: String::new(), front_name: "Desktop".into(), band: [0.; 64], level: 0., names: Default::default(), popups: vec![], test, dock: Default::default(), tray: Default::default(), menu: Default::default(), dock_label: Default::default(), launch: Default::default(), panel: Default::default(), media: Default::default(), widgets: Default::default(), opt: Default::default(), over: Default::default(), setup: Default::default(), icons: Default::default(), set };
+    let s = Shared { motion: sys::motion(), th, paint, goal: paint, wins: vec![], front: None, front_win: 0, full: false, game: 0, w: w as f32 / scale, h: h as f32 / scale, scale, now: 0., acts: vec![], tip: None, blink: false, cursor: (0., 0.), vol: None, net: 1, bat: None, time: String::new(), date: String::new(), busy_text: String::new(), front_name: "Desktop".into(), band: [0.; 64], level: 0., names: Default::default(), popups: vec![], test, dock: Default::default(), tray: Default::default(), menu: Default::default(), dock_label: Default::default(), launch: Default::default(), panel: Default::default(), media: Default::default(), widgets: Default::default(), opt: Default::default(), over: Default::default(), setup: Default::default(), icons: Default::default(), set };
     Ok(Core { g, s, panes: vec![], wall, quit: false, rx, t0: early, guard: None, was: (false, false), reserved: false, big: vec![], taskbar_up: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }, taskbar: sys::taskbar().0 as isize })
 }
 fn follow_mouse(h: HWND) -> Result<()> { unsafe { RegisterRawInputDevices(&[RAWINPUTDEVICE { usUsagePage: 1, usUsage: 2, dwFlags: RIDEV_INPUTSINK, hwndTarget: h }], size_of::<RAWINPUTDEVICE>() as u32) } }
@@ -107,7 +107,7 @@ impl Core {
     /// Where a window goes, in screen units before scaling.
     fn place(&self, v: View) -> Rect {
         let s = &self.s; match v { View::Bar => rect(0., 0., s.w, s.bar_h() + 34.), View::Dock => if s.th.side == Side::Left { rect(0., s.bar_h(), 300., s.h - s.bar_h()) } else { rect(0., s.h - 196., s.w, 196.) }, View::Tip => rect(0., 0., 420., 74.), View::Menu => s.menu.place(s),
-            View::Launcher => { use crate::launch::*; rect((s.w - W) / 2. - M, s.h - (if s.th.side == Side::Left { 34. } else { s.set.dock_size + 62. }) + 2. - H - M, W + 2. * M, H + 2. * M) } View::Panel => { use crate::panel::*; rect(s.w - W - 12. - M, s.bar_h() + 8. - M, W + 2. * M, s.h - s.bar_h() - 110. + 2. * M) } View::Options => { use crate::opt::*; rect((s.w - W) / 2. - M, (s.h - H) / 2. - 10. - M, W + 2. * M, H + 2. * M) }
+            View::Launcher => { use crate::launch::*; rect((s.w - W) / 2. - M, s.h - (if s.th.side == Side::Left || s.full { 34. } else { s.set.dock_size + 62. }) + 2. - H - M, W + 2. * M, H + 2. * M) } View::Panel => { use crate::panel::*; rect(s.w - W - 12. - M, s.bar_h() + 8. - M, W + 2. * M, s.h - s.bar_h() - 110. + 2. * M) } View::Options => { use crate::opt::*; rect((s.w - W) / 2. - M, (s.h - H) / 2. - 10. - M, W + 2. * M, H + 2. * M) }
             View::Widget(i) => crate::widgets::place(s, i as usize), View::Back | View::Thumbs | View::Overview => crate::over::whole(s.scale), View::Setup => { use crate::setup::*; rect((s.w - W) / 2. - M, (s.h - H) / 2. - 10. - M, W + 2. * M, H + 2. * M) } }
     }
     pub fn open(&mut self, v: View) {
@@ -121,7 +121,7 @@ impl Core {
         let g = self.g.clone(); let p = self.panes.iter_mut().find(|p| p.view == v).unwrap(); p.at = at; p.shown = true; p.dirty = true; p.st.born = t; p.st.fresh = true; p.st.springs.clear(); p.org = (at.x * k, at.y * k); let (w, h) = ((at.w * k).ceil() as u32, (at.h * k).ceil() as u32);
         if p.surf.is_none() { match Surface::new(&g, p.h, w, h, true) { Ok(s) => p.surf = Some(s), Err(e) => { sys::log(format!("surface {v:?}: {e}")); return; } } } else if let Some(s) = &mut p.surf { let _ = s.resize(w, h); }
         let h = p.h; unsafe { let _ = SetWindowPos(h, Some(if v.on_desktop() { HWND_BOTTOM } else if v == View::Setup { HWND_TOP } else { HWND_TOPMOST }), p.org.0 as i32, p.org.1 as i32, w as i32, s_h(&at, k), SWP_NOACTIVATE | SWP_SHOWWINDOW); }
-        if v.brief() && !self.s.popups.contains(&v) { self.s.popups.push(v); } self.draw(v); if v.takes_keys() { sys::take_keyboard(h); }
+        if v.brief() && !self.s.popups.contains(&v) { self.s.popups.push(v); } self.draw(v); if v.takes_keys() { sys::take_keyboard(h); if self.s.game != 0 { unsafe { let _ = ClipCursor(None); } } }
     }
     pub fn close(&mut self, v: View) { if let Some(p) = self.pane(v) && p.shown { p.closing = true; p.dirty = true; } self.s.popups.retain(|x| *x != v); }
     pub fn toggle(&mut self, v: View) { if self.is_open(v) { self.close(v) } else { self.open(v) } }
@@ -145,8 +145,13 @@ impl Core {
         let (panels, regions, busy, slow, open) = (std::mem::take(&mut u.panels), std::mem::take(&mut u.regions), u.busy, u.slow, u.open); p.slow = slow; p.st.events.clear(); p.st.fresh = false; let blink = std::mem::take(&mut s.blink);
         if surf.end().is_err() { sys::log("drawing was interrupted"); } if p.st.regions.len() != regions.len() || p.st.regions.iter().zip(&regions).any(|(a, b)| a.name != b.name || a.id != b.id || a.rect != b.rect || a.on != b.on) { access::update(p.h, &regions, p.org, k); }
         p.st.regions = regions; p.panels = panels; p.busy = busy || events; p.dirty = false; p.drawn = t; if blink { p.st.springs.entry(1).or_default(); } if blink && !p.busy { p.busy = false; }
-        p.st.springs.entry(2).or_default().at = blink as u8 as f32; if p.closing && open < 0.02 { p.shown = false; p.closing = false; p.surf = None; p.panels.clear(); p.st.regions.clear(); p.st.mouse = None; p.st.active = None; let h = p.h; unsafe { let _ = ShowWindow(h, SW_HIDE); } if v != View::Tip { let _ = unsafe { DestroyWindow(h) }; LOW.with(|l| l.borrow_mut().retain(|x| *x != h.0 as isize)); self.panes.retain(|p| p.view != v); } self.closed(v); return; }
+        p.st.springs.entry(2).or_default().at = blink as u8 as f32; if p.closing && open < 0.02 { p.shown = false; p.closing = false; p.surf = None; p.panels.clear(); p.st.regions.clear(); p.st.mouse = None; p.st.active = None; let h = p.h; if v.takes_keys() { self.to_game(h); } unsafe { let _ = ShowWindow(h, SW_HIDE); } if v != View::Tip { let _ = unsafe { DestroyWindow(h) }; LOW.with(|l| l.borrow_mut().retain(|x| *x != h.0 as isize)); self.panes.retain(|p| p.view != v); } self.closed(v); return; }
         self.show(v); let l = std::mem::take(&mut self.s.acts); for a in l { a(self); }
+    }
+    /// Goes back to the fullscreen game Harbor was opened over, unless you opened or went to something else.
+    fn to_game(&mut self, h: HWND) {
+        let g = self.s.game; if g == 0 || self.panes.iter().any(|p| p.h != h && p.shown && !p.closing && p.view.takes_keys()) { return; } self.s.game = 0;
+        if !sys::OPENED.load(Relaxed) && unsafe { GetForegroundWindow() == h && IsWindow(Some(sys::h(g))).as_bool() } { sys::activate(g); }
     }
     fn closed(&mut self, v: View) {
         match v { View::Setup => self.quit = true, View::Overview => crate::over::end(self), View::Panel => crate::panel::stop(), View::Menu => if let Some(p) = [View::Launcher, View::Panel].into_iter().find(|v| self.is_open(*v)) { let h = self.pane(p).unwrap().h; sys::take_keyboard(h); }, _ => {} }
@@ -197,7 +202,8 @@ impl Core {
         if matches!(m, WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_KEYDOWN) { self.draw(v); }
     }
     fn lost_keys(&mut self, v: View, _to: isize) {
-        let f = unsafe { GetForegroundWindow() }; let to = self.panes.iter().find(|p| p.h == f).map(|p| p.view); if to == Some(View::Menu) && v != View::Menu { return; }
+        let f = unsafe { GetForegroundWindow() }; let to = self.panes.iter().find(|p| p.h == f).map(|p| p.view); if to == Some(v) { return; }     // Windows can say so while it is still handing the keyboard over
+        if to == Some(View::Menu) && v != View::Menu { return; }
         match v { View::Options | View::Setup => {} View::Overview => crate::over::leave(self, None), View::Menu => { self.close(v); if to.is_none() { self.close_popups(); } } _ => self.close(v) }
     }
     /// Presses a control by name, for screen readers and tests.
@@ -234,11 +240,14 @@ impl Core {
         let f = unsafe { GetForegroundWindow() }; if self.panes.iter().any(|p| p.h == f) { return; } let n = match self.s.wins.iter().find(|w| w.h == f.0 as isize) { Some(w) => { let w = w.clone(); self.s.names.entry(w.path()).or_insert_with(|| if w.store() { let n = sys::shell_name(&w.path()); if n.is_empty() { w.title.clone() } else { n } } else { sys::name_of_exe(&w.exe) }).clone() } None if matches!(sys::class(f).as_str(), "Progman" | "WorkerW") => "Desktop".into(), None => return };
         if n != self.s.front_name { self.s.front_name = n; self.touch(View::Bar); }
     }
+    fn fills(&self, r: &RECT) -> bool { let k = self.s.scale; r.left <= 0 && r.top <= 0 && r.right as f32 >= self.s.w * k && r.bottom as f32 >= self.s.h * k }
     fn watch(&mut self) {
-        let f = unsafe { GetForegroundWindow() }; let mine = self.panes.iter().any(|p| p.h == f); self.s.front = None; let mut full = false; let k = self.s.scale;
-        if !f.is_invalid() && !mine && unsafe { !IsIconic(f).as_bool() && IsWindowVisible(f).as_bool() } && !matches!(sys::class(f).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Windows.UI.Core.CoreWindow" | "XamlExplorerHostIslandWindow") && let Some(r) = sys::area(f) { self.s.front = Some(r); full = r.left <= 0 && r.top <= 0 && r.right as f32 >= self.s.w * k && r.bottom as f32 >= self.s.h * k; }
+        let f = unsafe { GetForegroundWindow() }; let mine = self.panes.iter().any(|p| p.h == f); self.s.front = None; let mut full = false;
+        if !f.is_invalid() && !mine && unsafe { !IsIconic(f).as_bool() && IsWindowVisible(f).as_bool() } && !matches!(sys::class(f).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Windows.UI.Core.CoreWindow" | "XamlExplorerHostIslandWindow") && let Some(r) = sys::area(f) { self.s.front = Some(r); full = self.fills(&r); }
+        // the game is still there behind Harbor's own launcher, so the bar and dock stay away
+        if mine && self.s.full && self.s.game != 0 { let g = sys::h(self.s.game); full = unsafe { IsWindowVisible(g).as_bool() && !IsIconic(g).as_bool() } && sys::area(g).is_some_and(|r| self.fills(&r)); if full { self.s.front = sys::area(g); } }
         if !mine && self.s.front_win != f.0 as isize { self.s.front_win = f.0 as isize; let v = self.s.front_win; if self.s.dock.update(&self.s.wins, v) { self.touch(View::Dock); } self.name_front(); }
-        if full != self.s.full { self.s.full = full; desk::FULL.store(full, Relaxed); if let Some(p) = self.pane(View::Bar) { let h = p.h; unsafe { let _ = ShowWindow(h, if full { SW_HIDE } else { SW_SHOWNOACTIVATE }); } p.shown = !full; } }
+        if full != self.s.full { self.s.full = full; if let Some(p) = self.pane(View::Bar) { let h = p.h; unsafe { let _ = ShowWindow(h, if full { SW_HIDE } else { SW_SHOWNOACTIVATE }); } p.shown = !full; } }
         if dock::watch(self) { self.touch(View::Dock); }
     }
     fn slow(&mut self) {
@@ -267,6 +276,6 @@ impl Core {
     pub fn launcher(&mut self) { if self.is_open(View::Launcher) { self.close(View::Launcher); return; } self.alone(); crate::launch::load(self); self.open(View::Launcher); }
     pub fn panel(&mut self, month: bool) { if self.is_open(View::Panel) { let same = self.s.panel.month == month; self.s.panel.month = month; self.touch(View::Panel); if same { self.close(View::Panel); } return; } self.alone(); self.s.panel.month = month; crate::panel::start(self); self.open(View::Panel); }
     pub fn overview(&mut self) { if self.is_open(View::Overview) { crate::over::leave(self, None); } else if self.pane(View::Overview).is_none() { self.alone(); crate::over::start(self); } }
-    fn alone(&mut self) { self.close_popups(); if self.is_open(View::Overview) { crate::over::leave(self, None); } }
+    fn alone(&mut self) { if self.s.full && self.s.game == 0 { self.s.game = self.s.front_win; sys::OPENED.store(false, Relaxed); } self.close_popups(); if self.is_open(View::Overview) { crate::over::leave(self, None); } }
 }
 fn s_h(at: &Rect, k: f32) -> i32 { (at.h * k).ceil() as i32 }

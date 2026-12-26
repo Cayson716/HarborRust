@@ -20,6 +20,8 @@ A desktop environment for Windows 11, written in Rust. Harbor covers the taskbar
 | Windows + N | Calendar |
 | Windows + Tab | All windows |
 
+They also work over fullscreen games, and closing the launcher takes you back to the game. A game that runs as administrator keeps the keyboard to itself, so there Windows opens its own Start menu.
+
 You can give these back to Windows in Harbor settings, under Shortcuts.
 
 ## Install

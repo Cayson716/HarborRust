@@ -25,4 +25,5 @@ fn main() {
     std::panic::set_hook(Box::new(|i| sys::log(format!("panic: {i}"))));
     let s = stop.0 as isize; std::thread::spawn(move || { unsafe { WaitForSingleObject(HANDLE(s as _), INFINITE); } wake(Act::Do(Box::new(|c| c.quit = true))); });
     if let Err(e) = core::run() { sys::log(format!("stopped: {e}")); }
+    sys::end(0)
 }
