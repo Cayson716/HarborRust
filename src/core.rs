@@ -29,7 +29,7 @@ impl View {
 pub struct Tip { pub text: String, pub near: Rect, pub since: f32, pub seen: f32 }
 /// What every window can see and change while it draws.
 pub struct Shared {
-    pub set: Settings, pub motion: bool, pub th: &'static Theme, pub paint: Paint, pub goal: Paint, pub wins: Vec<Win>, pub front: Option<RECT>, pub front_win: isize, pub full: bool, pub game: isize, pub screens: Vec<Rect>, pub fulls: Vec<bool>, pub on: usize, pub rects: Vec<(RECT, bool)>, pub w: f32, pub h: f32, pub scale: f32, pub zooms: Vec<f32>, pub now: f32, pub acts: Vec<Box<dyn FnOnce(&mut Core)>>, pub tip: Option<Tip>, pub blink: bool, pub cursor: (f32, f32),
+    pub set: Settings, pub motion: bool, pub th: &'static Theme, pub paint: Paint, pub goal: Paint, pub wins: Vec<Win>, pub front: Option<RECT>, pub front_win: isize, pub full: bool, pub game: isize, pub screens: Vec<Rect>, pub fulls: Vec<bool>, pub on: usize, pub rects: Vec<(RECT, bool)>, pub w: f32, pub h: f32, pub scale: f32, pub zooms: Vec<f32>, pub ids: Vec<String>, pub now: f32, pub acts: Vec<Box<dyn FnOnce(&mut Core)>>, pub tip: Option<Tip>, pub blink: bool, pub cursor: (f32, f32),
     pub vol: Option<(i32, bool)>, pub net: u8, pub bat: Option<(u8, bool)>, pub time: String, pub date: String, pub busy_text: String, pub front_name: String, pub band: [f32; 64], pub level: f32, pub names: HashMap<String, String>, pub popups: Vec<View>, pub test: bool,
     pub dock: dock::Dock, pub tray: tray::Tray, pub menu: menu::Menu, pub launch: crate::launch::Launch, pub panel: crate::panel::Panel, pub media: crate::media::Media, pub widgets: crate::widgets::Widgets, pub opt: crate::opt::Opt, pub over: crate::over::Over, pub setup: crate::setup::Setup, icons: HashMap<String, Option<Pic>>,
 }
@@ -39,6 +39,17 @@ impl Shared {
     /// Whether a real window reaches onto a screen, more than just its invisible edge.
     pub fn meets(&self, n: usize, r: &RECT) -> bool { let (k, s) = (self.scale, self.screens[n]); let w = (r.right as f32).min(s.right() * k) - (r.left as f32).max(s.x * k); let h = (r.bottom as f32).min(s.bottom() * k) - (r.top as f32).max(s.y * k); w > 20. && h > 20. }
     pub fn screen_at(&self, p: (f32, f32)) -> usize { self.screens.iter().position(|r| r.has(p)).unwrap_or(0) }
+    /// The dock's size on a screen: its own, or the general one for a monitor that has none yet.
+    pub fn dock_size(&self, n: usize) -> f32 { self.ids.get(n).and_then(|i| self.set.dock_sizes.get(i)).copied().unwrap_or(self.set.dock_size).clamp(32., 64.) }
+    pub fn set_dock_size(&mut self, n: usize, v: f32) {
+        // the others keep what they have, so only this one changes
+        for i in 0..self.ids.len() { let now = if i == n { v } else { self.dock_size(i) }; self.set.dock_sizes.insert(self.ids[i].clone(), now); } if n == 0 { self.set.dock_size = v; } self.set.save();
+    }
+    /// What to call a screen: where it stands next to the main one, and its resolution.
+    pub fn screen_name(&self, n: usize) -> (String, String) {
+        let name = |n: usize| { let (a, b) = (self.screens[0].mid(), self.screens[n].mid()); let (x, y) = (b.0 - a.0, b.1 - a.1); if n == 0 { "Main screen" } else if x.abs() >= y.abs() { if x < 0. { "Left screen" } else { "Right screen" } } else if y < 0. { "Upper screen" } else { "Lower screen" } };
+        let me = name(n); let (same, before) = ((1..self.screens.len()).filter(|i| name(*i) == me).count(), (1..n).filter(|i| name(*i) == me).count()); let r = self.screens[n]; let k = self.scale; (if same > 1 { format!("{me} {}", before + 1) } else { me.into() }, format!("{:.0} \u{D7} {:.0}", r.w * k, r.h * k))
+    }
     pub fn bar_h(&self) -> f32 { self.th.bar_h }
     /// An app's or file's icon. The first time it is looked up in the background and shows a moment later.
     pub fn icon_of(&mut self, p: &str) -> Option<Pic> { if let Some(i) = self.icons.get(p) { return i.clone(); } self.icons.insert(p.into(), None); let p = p.to_string(); std::thread::spawn(move || { sys::com(); let i = sys::icon(&p, 64); on_main(move |c| { c.s.icons.insert(p, i); c.touch_all(); }); }); None }
@@ -86,7 +97,7 @@ fn make(set: Settings) -> Result<Core> {
     let seen = crate::wall::displays(); let (r, scale) = seen[0]; let (w, h) = (r[2] - r[0], r[3] - r[1]); let th = theme(&set.theme); let paint = Paint::of(look_named(&set.look), sys::accent());
     unsafe { let i = GetModuleHandleW(None)?; RegisterClassW(&WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: i.into(), lpszClassName: w!("HarborRust"), hIcon: LoadIconW(Some(i.into()), PCWSTR(1 as _)).unwrap_or_default(), ..Default::default() }); timeBeginPeriod(1); }
     let wall = Wall::new(&g, w as u32, h as u32)?; let test = std::env::var("HARBOR_TEST").is_ok_and(|v| v == "1");
-    let s = Shared { motion: sys::motion(), th, paint, goal: paint, wins: vec![], front: None, front_win: 0, full: false, game: 0, screens: screens_of(scale), fulls: vec![], on: 0, rects: vec![], w: w as f32 / scale, h: h as f32 / scale, scale, zooms: seen.iter().map(|s| s.1 / scale).collect(), now: 0., acts: vec![], tip: None, blink: false, cursor: (0., 0.), vol: None, net: 1, bat: None, time: String::new(), date: String::new(), busy_text: String::new(), front_name: "Desktop".into(), band: [0.; 64], level: 0., names: Default::default(), popups: vec![], test, dock: Default::default(), tray: Default::default(), menu: Default::default(), launch: Default::default(), panel: Default::default(), media: Default::default(), widgets: Default::default(), opt: Default::default(), over: Default::default(), setup: Default::default(), icons: Default::default(), set };
+    let s = Shared { motion: sys::motion(), th, paint, goal: paint, wins: vec![], front: None, front_win: 0, full: false, game: 0, screens: screens_of(scale), fulls: vec![], on: 0, rects: vec![], w: w as f32 / scale, h: h as f32 / scale, scale, zooms: seen.iter().map(|s| s.1 / scale).collect(), ids: crate::wall::ids(), now: 0., acts: vec![], tip: None, blink: false, cursor: (0., 0.), vol: None, net: 1, bat: None, time: String::new(), date: String::new(), busy_text: String::new(), front_name: "Desktop".into(), band: [0.; 64], level: 0., names: Default::default(), popups: vec![], test, dock: Default::default(), tray: Default::default(), menu: Default::default(), launch: Default::default(), panel: Default::default(), media: Default::default(), widgets: Default::default(), opt: Default::default(), over: Default::default(), setup: Default::default(), icons: Default::default(), set };
     Ok(Core { g, s, panes: vec![], wall, quit: false, rx, t0: early, guard: None, was: (false, false), reserved: vec![], asked: 0, seen, big: vec![], taskbar_up: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }, taskbar: sys::taskbar().0 as isize })
 }
 fn follow_mouse(h: HWND) -> Result<()> { unsafe { RegisterRawInputDevices(&[RAWINPUTDEVICE { usUsagePage: 1, usUsage: 2, dwFlags: RIDEV_INPUTSINK, hwndTarget: h }], size_of::<RAWINPUTDEVICE>() as u32) } }
@@ -124,7 +135,7 @@ impl Core {
         // laid out in the window's own units from the corner of its screen
         let r = match v {
             View::Bar | View::BarOn(_) => rect(0., 0., w, bar + 34.), View::Dock | View::DockOn(_) => if left { rect(0., bar, 300., h - bar) } else { rect(0., h - 196., w, 196.) },
-            View::Launcher => { use crate::launch::*; let under = if left || s.fulls.get(s.on) == Some(&true) { 34. } else { s.set.dock_size + 62. } - 2.; let tall = H.min(h - under - bar - 10.); rect((w - W) / 2. - M, h - under - tall - M, W + 2. * M, tall + 2. * M) }
+            View::Launcher => { use crate::launch::*; let under = if left || s.fulls.get(s.on) == Some(&true) { 34. } else { s.dock_size(s.on) + 62. } - 2.; let tall = H.min(h - under - bar - 10.); rect((w - W) / 2. - M, h - under - tall - M, W + 2. * M, tall + 2. * M) }
             View::Panel => { use crate::panel::*; rect(w - W - 12. - M, bar + 8. - M, W + 2. * M, h - bar - 110. + 2. * M) }
             View::Options => { use crate::opt::*; rect((w - W) / 2. - M, ((h - H) / 2. - 10.).max(bar + 6.) - M, W + 2. * M, H + 2. * M) } View::Setup => { use crate::setup::*; rect((w - W) / 2. - M, (h - H) / 2. - 10. - M, W + 2. * M, H + 2. * M) }
             View::Tip => return rect(0., 0., 420. * z, 74. * z), View::Menu => return s.menu.place(z), View::Widget(i) => return crate::widgets::place(s, i as usize), View::Back | View::Thumbs | View::Overview => return crate::over::whole(s.scale),
@@ -209,7 +220,7 @@ impl Core {
         let Some(i) = self.panes.iter().position(|p| p.h.0 as isize == h) else { return }; let v = self.panes[i].view; let k = self.s.scale * self.panes[i].z; let pt = ((l as i16) as f32 / k, ((l >> 16) as i16) as f32 / k); let down = matches!(m, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_LBUTTONDBLCLK);
         if down && v != View::Menu && self.is_open(View::Menu) { self.close(View::Menu); }
         match m {
-            WM_DISPLAYCHANGE | WM_DPICHANGED => { if crate::wall::displays() != self.seen { self.screen_changed(); } return; } 0x8001 => { if w == 1 { self.reserve_one(v); } return; } WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => { if v == View::Bar { self.s.motion = sys::motion(); self.s.goal = Paint::of(look_named(&self.s.set.look), sys::accent()); } return; }
+            WM_DISPLAYCHANGE | WM_DPICHANGED => { if crate::wall::displays() != self.seen || crate::wall::ids() != self.s.ids { self.screen_changed(); } return; } 0x8001 => { if w == 1 { self.reserve_one(v); } return; } WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => { if v == View::Bar { self.s.motion = sys::motion(); self.s.goal = Paint::of(look_named(&self.s.set.look), sys::accent()); } return; }
             WM_DROPFILES => { let d = HDROP(w as _); unsafe { let n = DragQueryFileW(d, u32::MAX, None); for i in 0..n { let mut b = [0u16; 1024]; let c = DragQueryFileW(d, i, Some(&mut b)); let f = String::from_utf16_lossy(&b[..c as usize]); dock::pin(self, &f); } DragFinish(d); } return; }
             WM_CLOSE => { match v { View::Overview => crate::over::leave(self, None), View::Options | View::Setup => self.close(v), v if v.brief() => self.close(v), _ => {} } return; } WM_ACTIVATE => { if w & 0xFFFF == 0 && v.takes_keys() && !self.s.test { self.lost_keys(v, l); } return; } _ => {}
         }
@@ -317,7 +328,7 @@ impl Core {
             let to = [d.rc.left, d.rc.top, d.rc.right, d.rc.bottom]; if self.reserved[at].1 != to { self.reserved[at].1 = to; SHAppBarMessage(ABM_SETPOS, &mut d); }
         });
     }
-    fn screen_changed(&mut self) { let seen = crate::wall::displays(); if seen.is_empty() { return; } { let (r, k) = seen[0]; self.s.scale = k; self.s.zooms = seen.iter().map(|s| s.1 / k).collect(); let (w, h) = (r[2] - r[0], r[3] - r[1]); self.s.w = w as f32 / self.s.scale; self.s.h = h as f32 / self.s.scale; self.wall.resize(w as u32, h as u32); } self.seen = seen; self.asked = 0; self.s.screens = screens_of(self.s.scale); self.s.rects.clear(); self.s.on = 0; self.s.fulls.clear(); self.sides(); self.scene(); for v in self.panes.iter().map(|p| p.view).collect::<Vec<_>>() { self.refit(v); if let Some(p) = self.pane(v) && (v.is_bar() || v.is_dock()) { p.st.springs.clear(); } } self.reserve(); self.touch_all(); }
+    fn screen_changed(&mut self) { let seen = crate::wall::displays(); if seen.is_empty() { return; } { let (r, k) = seen[0]; self.s.scale = k; self.s.zooms = seen.iter().map(|s| s.1 / k).collect(); let (w, h) = (r[2] - r[0], r[3] - r[1]); self.s.w = w as f32 / self.s.scale; self.s.h = h as f32 / self.s.scale; self.wall.resize(w as u32, h as u32); } self.seen = seen; self.s.ids = crate::wall::ids(); self.asked = 0; self.s.screens = screens_of(self.s.scale); self.s.rects.clear(); self.s.on = 0; self.s.fulls.clear(); self.sides(); self.scene(); for v in self.panes.iter().map(|p| p.view).collect::<Vec<_>>() { self.refit(v); if let Some(p) = self.pane(v) && (v.is_bar() || v.is_dock()) { p.st.springs.clear(); } } self.reserve(); self.touch_all(); }
 
     pub fn scene(&mut self) { let t = self.now(); let (s, a) = (self.s.set.scene.clone(), self.s.set.scene_on_all); if crate::wall::quiet() { self.wall.alone(); return; } self.wall.apply(&s, a, t); }
     pub fn use_look(&mut self, n: &str) { self.s.set.look = n.into(); self.s.set.save(); self.s.goal = Paint::of(look_named(n), sys::accent()); }

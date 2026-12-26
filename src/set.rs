@@ -8,13 +8,13 @@ use std::{collections::{BTreeMap, BTreeSet}, path::PathBuf, sync::OnceLock};
 
 #[derive(Serialize, Deserialize, Clone, Debug)] #[serde(default, rename_all = "PascalCase")]
 pub struct Settings {
-    pub pins: Option<Vec<String>>, pub hide_taskbar: bool, pub hide_icons: bool, pub own_start: bool, pub used: BTreeMap<String, u32>, pub dock_size: f32, pub check_updates: bool, pub always_show_dock: bool, pub all_screens: bool, pub tucked_tray: BTreeSet<String>,
+    pub pins: Option<Vec<String>>, pub hide_taskbar: bool, pub hide_icons: bool, pub own_start: bool, pub used: BTreeMap<String, u32>, pub dock_size: f32, pub dock_sizes: BTreeMap<String, f32>, pub check_updates: bool, pub always_show_dock: bool, pub all_screens: bool, pub tucked_tray: BTreeSet<String>,
     pub scene: String, pub scene_on_all: bool, pub show_clock: bool, pub show_player: bool, pub show_weather: bool, pub show_stats: bool, pub show_notes: bool, pub city: Option<City>, pub fahrenheit: Option<bool>,
     pub theme: String, pub look: String, pub workspace: String, pub saved_workspaces: Option<Vec<Workspace>>, pub places: BTreeMap<String, [f64; 2]>,
     #[serde(flatten)] pub rest: BTreeMap<String, serde_json::Value>,
 }
 impl Default for Settings {
-    fn default() -> Self { Self { pins: None, hide_taskbar: true, hide_icons: true, own_start: true, used: Default::default(), dock_size: 46., check_updates: true, always_show_dock: false, all_screens: true, tucked_tray: Default::default(), scene: "Bay".into(), scene_on_all: true, show_clock: true, show_player: true, show_weather: true, show_stats: true, show_notes: false, city: None, fahrenheit: None, theme: "Harbor".into(), look: "Harbor".into(), workspace: String::new(), saved_workspaces: None, places: Default::default(), rest: Default::default() } }
+    fn default() -> Self { Self { pins: None, hide_taskbar: true, hide_icons: true, own_start: true, used: Default::default(), dock_size: 46., dock_sizes: Default::default(), check_updates: true, always_show_dock: false, all_screens: true, tucked_tray: Default::default(), scene: "Bay".into(), scene_on_all: true, show_clock: true, show_player: true, show_weather: true, show_stats: true, show_notes: false, city: None, fahrenheit: None, theme: "Harbor".into(), look: "Harbor".into(), workspace: String::new(), saved_workspaces: None, places: Default::default(), rest: Default::default() } }
 }
 
 /// Beside the program, so this version and the first Harbor never share a file. HARBOR_DATA points somewhere else for tests.

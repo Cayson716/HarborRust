@@ -66,7 +66,7 @@ pub fn watch(c: &mut Core) -> bool {
 
 pub fn draw(u: &mut Ui) {
     let on = u.screen; if on >= u.app.dock.at.len() { return; } let left = u.th.side == Side::Left; let (sf, dm) = u.th.spring; let ink = u.ink; let (span, deep) = if left { (u.h, u.w) } else { (u.w, u.h) }; let n = u.app.dock.tiles.len(); let pins = u.app.dock.tiles.iter().filter(|t| t.app.as_ref().is_none_or(|a| a.pinned)).count(); let gap = 9.; let sp = if pins < n { 16. } else { 0. };
-    let base = u.app.set.dock_size.clamp(34., 56.).min((span * 0.92 - 2. * PAD - sp) / n as f32 - gap).max(22.); let big = (base * u.th.grow).min(92.); let th = base + HEAD + FOOT; let edge = if u.th.float == 0. { 0. } else { EDGE };
+    let base = u.app.dock_size(on).min((span * 0.92 - 2. * PAD - sp) / n as f32 - gap).max(22.); let big = (base * u.th.grow).min(92.); let th = base + HEAD + FOOT; let edge = if u.th.float == 0. { 0. } else { EDGE };
     let hidden = u.app.dock.at[on].hidden; let hide = u.go("hide", hidden as u8 as f32, 210., 25.); let slide = hide * (th + edge + 30.);
     // the plate's far side sits `edge` from the screen's edge; `c` runs away from the edge
     let m = u.st.mouse; let along = m.map(|m| if left { m.1 } else { m.0 }); let old = u.app.dock.at[on].plate; let over = along.is_some() && !hidden && !u.app.popups.contains(&View::Menu) && (u.app.dock.at[on].over || m.is_some_and(|m| old.inset(-2., -2.).has(m))) && m.is_some_and(|m| old.inset(-6., -44.).has(m) || left && old.inset(-44., -6.).has(m)); u.app.dock.at[on].over = over;

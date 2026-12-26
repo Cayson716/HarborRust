@@ -19,6 +19,15 @@ pub fn displays() -> Vec<([i32; 4], f32)> {
     let mut v: Vec<([i32; 4], f32)> = screens().into_iter().map(|r| unsafe { let m = MonitorFromPoint(POINT { x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2 }, MONITOR_DEFAULTTONEAREST); let (mut x, mut y) = (0, 0); let ok = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y).is_ok() && x > 0; (r, if ok { x } else { GetDpiForSystem() } as f32 / 96.) }).collect();
     if v.is_empty() { v.push(([0, 0, 1280, 720], 1.)); } v
 }
+/// What tells each monitor apart, in the order of `displays`. It stays the same when the monitor is unplugged and comes back.
+pub fn ids() -> Vec<String> {
+    screens().iter().enumerate().map(|(n, r)| unsafe {
+        if quiet() { return format!("pretend {},{}", r[0], r[1]); }
+        let m = MonitorFromPoint(POINT { x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2 }, MONITOR_DEFAULTTONEAREST); let mut i = MONITORINFOEXW::default(); i.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32; if !GetMonitorInfoW(m, &mut i as *mut _ as *mut MONITORINFO).as_bool() { return format!("screen {n}"); }
+        let text = |b: &[u16]| String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]); let mut d = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+        if EnumDisplayDevicesW(PCWSTR(i.szDevice.as_ptr()), 0, &mut d, 1).as_bool() && d.DeviceID[0] != 0 { text(&d.DeviceID) } else { text(&i.szDevice) }
+    }).collect()
+}
 pub fn screens() -> Vec<[i32; 4]> {
     if quiet() { return FAKE.lock().unwrap().iter().map(|s| s.0).collect(); }
     unsafe extern "system" fn each(_: HMONITOR, _: HDC, r: *mut RECT, l: LPARAM) -> BOOL { unsafe { let r = *r; (*(l.0 as *mut Vec<[i32; 4]>)).push([r.left, r.top, r.right, r.bottom]); true.into() } }
