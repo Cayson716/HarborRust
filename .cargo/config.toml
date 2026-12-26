@@ -1,0 +1,5 @@
+# Uses Microsoft's linker from Visual Studio and the Windows library files unpacked in ~/.cargo/winsdk (see build.sh)
+[build]
+target = "x86_64-pc-windows-msvc"
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
