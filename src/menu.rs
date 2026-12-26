@@ -11,14 +11,14 @@ impl Item { pub fn on(mut self, v: bool) -> Self { self.on = Some(v); self } pub
 const W: f32 = 236.; const SUB: f32 = 214.; const PAD: f32 = 7.; const M: f32 = 34.;
 fn tall(l: &[Item]) -> f32 { l.iter().map(|i| if i.sep { 11. } else { 34. }).sum::<f32>() + PAD * 2. }
 impl Menu {
-    pub fn place(&self, _: &Shared) -> Rect { let (h, w) = (tall(&self.items), W + SUB + 8.); let sh = self.items.iter().map(|i| tall(&i.sub)).fold(0., f32::max); let x = if self.left { self.at.0 - w } else { self.at.0 }; let full = h + sh; rect(x - M, if self.up { self.at.1 - full } else { self.at.1 } - M, w + 2. * M, full + 2. * M) }
+    pub fn place(&self, z: f32) -> Rect { let (h, w) = (tall(&self.items), W + SUB + 8.); let sh = self.items.iter().map(|i| tall(&i.sub)).fold(0., f32::max); let x = if self.left { self.at.0 - w * z } else { self.at.0 }; let full = h + sh; rect(x - M * z, if self.up { self.at.1 - full * z } else { self.at.1 } - M * z, (w + 2. * M) * z, (full + 2. * M) * z) }
 }
 
 /// Opens a menu at a point on the screen, turned so that it always fits.
 pub fn open(c: &mut Core, items: Vec<Item>, at: (f32, f32)) {
     c.close(View::Tip); if let Some(p) = c.pane(View::Menu) { let h = p.h; unsafe { let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(h); } c.panes.retain(|p| p.view != View::Menu); } c.s.popups.retain(|v| *v != View::Menu);
-    let k = c.s.scale; let scr = crate::wall::screens().into_iter().map(|r| rect(r[0] as f32 / k, r[1] as f32 / k, (r[2] - r[0]) as f32 / k, (r[3] - r[1]) as f32 / k)).find(|r| r.has(at)).unwrap_or(rect(0., 0., c.s.w, c.s.h));
-    let h = tall(&items); c.s.menu = Menu { left: at.0 + W + 12. > scr.right(), up: at.1 + h + 12. > scr.bottom(), items, at, ..Default::default() }; c.open(View::Menu);
+    let n = c.s.screen_at(at); let (scr, z) = (c.s.screens[n], c.s.zooms.get(n).copied().unwrap_or(1.));
+    let h = tall(&items); c.s.menu = Menu { left: at.0 + (W + 12.) * z > scr.right(), up: at.1 + (h + 12.) * z > scr.bottom(), items, at, ..Default::default() }; c.open(View::Menu);
 }
 
 pub fn draw(u: &mut Ui) {
@@ -49,8 +49,8 @@ fn rows(u: &mut Ui, of: Option<usize>, r: Rect, chosen: &mut Option<(usize, Opti
 }
 
 pub fn tip(u: &mut Ui) {
-    let Some(t) = &u.app.tip else { return }; let (s, near) = (t.text.clone(), t.near); let w = (u.measure(&s, 0, 12.5) + 24.).min(380.); let sc = u.app.screens[u.app.screen_at(near.mid())]; let below = near.y < sc.y + sc.h / 2.; let x = (near.mid().0 - w / 2.).clamp(sc.x + 8., sc.right() - w - 8.); let y = if below { near.bottom() + 9. } else { near.y - 39. };
-    let at = rect(x - 20., y - 20., 420., 74.); if (u.org.0 - at.x).abs() > 0.5 || (u.org.1 - at.y).abs() > 0.5 { u.app.later(move |c| c.move_to(View::Tip, at)); } let o = u.open; let ink = u.ink; sheet(u, rect(20., 20., w, 30.), 10., (20. + w / 2., if below { 20. } else { 50. }), o, |u, r| u.text(&s, r, 0, 12.5, ink.ink, MID));
+    let Some(t) = &u.app.tip else { return }; let (s, near) = (t.text.clone(), t.near); let w = (u.measure(&s, 0, 12.5) + 24.).min(380.); let sc = u.app.screens[u.app.screen_at(near.mid())]; let below = near.y < sc.y + sc.h / 2.; let z = u.z; let x = (near.mid().0 - w * z / 2.).clamp(sc.x + 8., (sc.right() - w * z - 8.).max(sc.x + 8.)); let y = if below { near.bottom() + 9. * z } else { near.y - 39. * z };
+    let at = rect(x - 20. * z, y - 20. * z, 420. * z, 74. * z); if (u.org.0 - at.x).abs() > 0.5 || (u.org.1 - at.y).abs() > 0.5 { u.app.later(move |c| c.move_to(View::Tip, at)); } let o = u.open; let ink = u.ink; sheet(u, rect(20., 20., w, 30.), 10., (20. + w / 2., if below { 20. } else { 50. }), o, |u, r| u.text(&s, r, 0, 12.5, ink.ink, MID));
 }
 
 // ---- the menus Harbor uses in several places ----

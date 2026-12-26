@@ -14,8 +14,11 @@ pub fn draw(u: &mut Ui) {
     let (vi, vt) = match vol { None => ("\u{E74F}", "No audio".to_string()), Some((_, true)) => ("\u{E74F}", "Muted".into()), Some((p, _)) => (if p == 0 { "\u{E992}" } else if p < 34 { "\u{E993}" } else if p < 67 { "\u{E994}" } else { "\u{E995}" }, format!("{p}%")) }; r.push(piece(u, What::Vol, vi, &vt, false, "Scroll to change volume, click to mute"));
     r.push(piece(u, What::Net, match net { 1 => "\u{E839}", 2 => "\u{E701}", _ => "\u{F384}" }, "", false, match net { 1 => "Connected by cable", 2 => "Connected by Wi-Fi", _ => "No network" })); if let Some((p, ac)) = bat { let g = if ac { '\u{E83E}' } else if p >= 100 { '\u{E83F}' } else { char::from_u32(0xE850 + p as u32 / 10).unwrap() }; r.push(piece(u, What::Bat, &g.to_string(), &format!("{p}%"), false, "Battery")); }
     r.push(piece(u, What::Search, "\u{E721}", "", false, "Search")); r.push(piece(u, What::Quick, "\u{E9E9}", "", false, "Quick settings")); let ck = piece(u, What::Clock, "", &if style == Bar::Block { time.clone() } else { format!("{date}   {time}") }, true, "Calendar");
-    if u.screen > 0 && l.iter().chain(&r).map(|p| p.w).sum::<f32>() + ck.w + 60. > u.w { r.retain(|p| !matches!(p.what, What::Tray(_) | What::More)); }     // a narrow screen keeps the essentials
-    let wide = |v: &[Piece]| v.iter().map(|p| p.w).sum::<f32>(); let (lw, rw, cw) = (wide(&l), wide(&r), ck.w); let w = u.w;
+    // a narrow screen puts the tray icons behind the arrow, and with them shown it gives up the names on the left
+    let wide = |v: &[Piece]| v.iter().map(|p| p.w).sum::<f32>(); let (cw, full, mid) = (ck.w, u.w, style == Bar::Centered); let tight = |l: &[Piece], r: &[Piece]| if mid { 2. * wide(l).max(wide(r)) + cw + 30. > full } else { wide(l) + wide(r) + cw + 60. > full };
+    if tight(&l, &r) { if open { if !r.iter().any(|p| p.what == What::More) && let Some(i) = r.iter().position(|p| matches!(p.what, What::Tray(_))) { r.insert(i, piece(u, What::More, "\u{E76C}", "", false, "Show fewer icons")); } l.retain(|p| p.what != What::Front); if tight(&l, &r) { l.retain(|p| p.what != What::Space); } } else if r.iter().any(|p| matches!(p.what, What::Tray(_))) { let at = r.iter().position(|p| matches!(p.what, What::Tray(_) | What::More)).unwrap(); r.retain(|p| !matches!(p.what, What::Tray(_) | What::More)); r.insert(at, piece(u, What::More, "\u{E76B}", "", false, "Show all icons")); } }
+    if tight(&l, &r) { l.retain(|p| p.what != What::Front); } while tight(&l, &r) && let Some(i) = r.iter().position(|p| matches!(p.what, What::Tray(_))) { r.remove(i); }
+    let (lw, rw) = (wide(&l), wide(&r)); let w = u.w;
     match style {
         Bar::Islands => { let (y, ih) = (6., h - 7.); let gw = u.go("lw", lw + 10., 420., 32.); let g2 = u.go("rw", rw + 10., 420., 32.); let ca = cw + 8.; let rad = ih / 2. / u.th.round; for q in [rect(10., y, gw, ih), rect(w - 10. - ca - 8. - g2, y, g2, ih), rect(w - 10. - ca, y, ca, ih)] { u.glass(q, rad, true, |p| { p.shadow *= 0.45; p.lens *= 0.6; p.bend *= 0.55; }); }
             run(u, &l, 15., y, ih); run(u, &r, w - 10. - ca - 8. - g2 + 5., y, ih); run(u, &[ck], w - 10. - ca + 4., y, ih); }
@@ -35,8 +38,8 @@ fn run(u: &mut Ui, l: &[Piece], x: f32, y: f32, h: f32) {
         let ir = rect(tx, my - 8.5, 17., 17.); let mid = ir.mid();
         match p.what { What::Mark => { u.with_move(0., 0., g, mid, 1., |u| u.shape(ANCHOR, tx + 1.5, my - 7.6, 1., ink.accent, 1.8)); tx += 24.; } What::Tray(i) => { u.with_move(0., 0., g, mid, 1., |u| u.tray_icon(i, rect(tx, my - 8., 16., 16.))); } _ => if !p.icon.is_empty() { u.with_move(0., 0., g, mid, 1., |u| u.icon(&p.icon, ir, if p.what == What::More { 10. } else { 14.5 }, c)); tx += 24.; } }
         if !p.label.is_empty() { u.text(&p.label, rect(tx, y, x + p.w - tx - pad + 2., h), p.bold as u8, 13., c, LEFT); }
-        if let What::Tray(i) = p.what { let q = r.shift(u.org.0, u.org.1); tray::events(u, i, &hit, q); } if p.what == What::Vol && hit.wheel != 0. && let Some((v, _)) = u.app.vol { let n = (v + (hit.wheel * 2.) as i32).clamp(0, 100); u.app.vol = Some((n, false)); sys::set_volume(n); }
-        if hit.click { let w = p.what; let at = (r.x + u.org.0, u.org.1 + u.th.bar_h + 4.); u.app.later(move |c| press_(c, w, at)); } x += p.w;
+        if let What::Tray(i) = p.what { let q = u.out(r); tray::events(u, i, &hit, q); } if p.what == What::Vol && hit.wheel != 0. && let Some((v, _)) = u.app.vol { let n = (v + (hit.wheel * 2.) as i32).clamp(0, 100); u.app.vol = Some((n, false)); sys::set_volume(n); }
+        if hit.click { let w = p.what; let q = u.out(rect(r.x, u.th.bar_h + 4., 0., 0.)); let at = (q.x, q.y); u.app.later(move |c| press_(c, w, at)); } x += p.w;
     }
 }
 fn press_(c: &mut Core, w: What, at: (f32, f32)) {

@@ -57,7 +57,7 @@ Copies that come from a release ask GitHub for a new version a few times a day a
 
 ## Good to know
 
-- Harbor is young. It has been tested on one PC with Windows 11 (build 26200) and two 1080p screens. Every screen uses the main screen's scaling, so on a screen set to a different one things can look too big or too small.
+- Harbor is young. It has been tested on one PC with Windows 11 (build 26200) and two 1080p screens. Other resolutions and scalings, also mixed ones, have only been tried on simulated screens. The window overview still uses the main screen's scaling everywhere.
 - Windows running as administrator may refuse to be moved or closed by Harbor.
 - It hides the taskbar rather than removing it. A small helper brings it back even if Harbor crashes.
 

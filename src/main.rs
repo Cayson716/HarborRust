@@ -13,6 +13,7 @@ fn main() {
     if let [g, id, auto, icons] = &a[..] && g == "--guard" {
         unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, id.parse().unwrap_or(0)) { WaitForSingleObject(p, INFINITE); } } sys::set_auto_hide(auto == "true"); sys::show_taskbar(true); sys::show_others(true); if icons == "true" { sys::show_icons(true); } return;
     }
+    if wall::quiet() { std::panic::set_hook(Box::new(|i| sys::log(format!("panic: {i}")))); if let Err(e) = core::run() { sys::log(format!("stopped: {e}")); } sys::end(0) }
     let stop = unsafe { CreateEventW(None, false, false, w!("HarborRustQuit")).unwrap() }; if a.first().is_some_and(|x| x == "--quit") { unsafe { let _ = SetEvent(stop); } return; }
     let test = std::env::var("HARBOR_TEST").is_ok_and(|v| v == "1"); let lock = || unsafe { let m = CreateMutexW(None, true, w!("HarborDesktop")); let busy = GetLastError() == ERROR_ALREADY_EXISTS; if busy && let Ok(m) = &m { let _ = CloseHandle(*m); } !busy };
     // two Harbors cannot share one desktop, so starting this one asks the other to close first

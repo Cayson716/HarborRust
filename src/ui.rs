@@ -43,7 +43,7 @@ thread_local! { static PICS: RefCell<HashMap<u64, (ID2D1Bitmap1, u64)>> = RefCel
 
 pub struct Ui<'a> {
     pub g: &'a Rc<Gfx>, pub dc: &'a ID2D1DeviceContext, pub brush: ID2D1SolidColorBrush, pub w: f32, pub h: f32, pub scale: f32, pub t: f32, pub dt: f32,
-    pub st: &'a mut State, pub app: &'a mut Shared, pub panels: Vec<Panel>, pub regions: Vec<Region>, pub busy: bool, pub slow: bool, pub ink: Paint, pub th: &'static Theme, pub clip: Vec<Rect>, pub at: (f32, f32), pub alpha: f32, pub open: f32, pub org: (f32, f32), pub screen: usize,
+    pub st: &'a mut State, pub app: &'a mut Shared, pub panels: Vec<Panel>, pub regions: Vec<Region>, pub busy: bool, pub slow: bool, pub ink: Paint, pub th: &'static Theme, pub clip: Vec<Rect>, pub at: (f32, f32), pub alpha: f32, pub open: f32, pub org: (f32, f32), pub screen: usize, pub z: f32,
 }
 
 fn col(c: Color) -> D2D1_COLOR_F { D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: c[3] } }
@@ -83,6 +83,8 @@ impl<'a> Ui<'a> {
         }
         h.held = self.st.active == Some((0, k)); h
     }
+    /// From this window's own units to the ones all windows share.
+    pub fn out(&self, r: Rect) -> Rect { let z = self.z; rect(self.org.0 + r.x * z, self.org.1 + r.y * z, r.w * z, r.h * z) }
     pub fn mouse(&self) -> (f32, f32) { let m = self.st.mouse.unwrap_or((-999., -999.)); (m.0 - self.at.0, m.1 - self.at.1) }
     pub fn over(&self, r: Rect) -> bool { r.has(self.mouse()) }
 
@@ -185,7 +187,7 @@ impl<'a> Ui<'a> {
         let v = (a * 0.10 + d * 0.07 + o * 0.12).max(0.); if v > 0.004 { let g = (1. - a.max(o)) * 5. + d * 1.5; let c = self.wash(v); self.fill(r.inset(g, g * 0.6), self.th.r(11.), c); }
         if h.over && !name.is_empty() { self.tip(k, r, name); } h
     }
-    pub fn tip(&mut self, k: u64, r: Rect, name: &str) { let since = match self.st.tip { Some((q, t)) if q == k => t, _ => { self.st.tip = Some((k, self.t)); self.t } }; let q = r.shift(self.at.0 + self.org.0, self.at.1 + self.org.1); self.app.want_tip(name, q, since, self.t); }
+    pub fn tip(&mut self, k: u64, r: Rect, name: &str) { let since = match self.st.tip { Some((q, t)) if q == k => t, _ => { self.st.tip = Some((k, self.t)); self.t } }; let q = self.out(r.shift(self.at.0, self.at.1)); self.app.want_tip(name, q, since, self.t); }
     pub fn glyph(&mut self, key: impl Hash, r: Rect, ch: &str, size: f32, name: &str, on: bool) -> bool { let k = id(key); let h = self.button(k, r, name, on); let p = self.go((k, 4), if h.held { 0.86 } else if h.over { 1.08 } else { 1. }, 700., 22.); let c = self.ink.ink; let m = r.mid(); self.with_move(0., 0., p, m, 1., |u| u.icon(ch, r, size, c)); h.click }
     /// Was this control pressed by a screen reader or a test, without the mouse?
     pub fn pushed(&mut self, k: u64) -> bool { if self.st.push == Some(k) { self.st.push = None; true } else { false } }

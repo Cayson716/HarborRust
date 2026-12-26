@@ -58,6 +58,7 @@ impl Tray {
         let e = &mut self.all[i]; if m.flags & 1 != 0 { e.cb = m.cb; } if m.flags & 8 != 0 && m.mask & 1 != 0 { e.hidden = m.state & 1 != 0; } if m.flags & 4 != 0 { e.tip = m.tip; } if m.icon.is_some() { e.icon = m.icon; } true
     }
     /// Apps that crashed never say goodbye.
+    pub fn pretend(&mut self, n: usize, pic: Pic) { for i in 0..n { self.next += 1; self.all.push(Entry { h: 0, id: i as u32, guid: 0, cb: 0, version: 0, tip: format!("Icon {i}"), exe: format!("icon{i}.exe"), hidden: false, icon: Some((pic.clone(), false)), key: self.next, moved: 0., twice: false }); } }
     pub fn tidy(&mut self) -> bool { let n = self.all.len(); self.all.retain(|e| unsafe { IsWindow(Some(sys::h(e.h))).as_bool() }); let l = self.all.len() != n; let mut p = PLACES.lock().unwrap(); p.retain(|p| self.all.iter().any(|e| e.h == p.0 && e.id == p.1)); l }
     fn file(e: &Entry) -> String { e.exe.rsplit('\\').next().unwrap_or("").to_lowercase() }
     pub fn split(&self, tucked: &BTreeSet<String>) -> (Vec<usize>, Vec<usize>, bool) { let (mut a, mut b) = (vec![], vec![]); for (i, e) in self.all.iter().enumerate() { if e.hidden || e.icon.is_none() { continue; } if tucked.contains(&Self::file(e)) { b.push(i) } else { a.push(i) } } (a, b, self.open) }
@@ -71,6 +72,6 @@ fn tinted(p: &Pic, c: Color) -> Pic { thread_local! { static T: std::cell::RefCe
 fn tell(e: &Entry, what: u32) { if e.cb == 0 { return; } let p = sys::cursor(); unsafe { let _ = if e.version == 4 { SendNotifyMessageW(sys::h(e.h), e.cb, WPARAM((p.y << 16 | p.x & 0xFFFF) as usize), LPARAM((e.id << 16 | what) as i32 as isize)) } else { SendNotifyMessageW(sys::h(e.h), e.cb, WPARAM(e.id as usize), LPARAM(what as isize)) }; } }
 /// Clicks, passed on the way the taskbar would.
 pub fn events(u: &mut Ui, i: usize, h: &Hit, r: Rect) {
-    let k = u.scale; let t = u.t; let here = u.screen == 0 || h.over; let e = &mut u.app.tray.all[i]; if here { let q = [(r.x * k) as i32, (r.y * k) as i32, (r.right() * k) as i32, (r.bottom() * k) as i32]; let mut p = PLACES.lock().unwrap(); match p.iter_mut().find(|p| p.0 == e.h && p.1 == e.id && p.2 == e.guid) { Some(p) => p.3 = q, None => p.push((e.h, e.id, e.guid, q)) } }
+    let k = u.app.scale; let t = u.t; let here = u.screen == 0 || h.over; let e = &mut u.app.tray.all[i]; if here { let q = [(r.x * k) as i32, (r.y * k) as i32, (r.right() * k) as i32, (r.bottom() * k) as i32]; let mut p = PLACES.lock().unwrap(); match p.iter_mut().find(|p| p.0 == e.h && p.1 == e.id && p.2 == e.guid) { Some(p) => p.3 = q, None => p.push((e.h, e.id, e.guid, q)) } }
     let front = |e: &Entry| unsafe { let _ = AllowSetForegroundWindow(sys::pid_of(sys::h(e.h))); }; if h.over && t - e.moved > 0.06 { e.moved = t; tell(e, 0x200); } if h.pressed { front(e); e.twice = h.double; tell(e, if h.double { 0x203 } else { 0x201 }); } if h.click { front(e); tell(e, 0x202); if e.version >= 3 && !e.twice { tell(e, 0x400); } e.twice = false; } if h.right { front(e); tell(e, 0x204); tell(e, 0x205); if e.version >= 3 { tell(e, 0x7B); } } if h.middle { tell(e, 0x207); tell(e, 0x208); }
 }

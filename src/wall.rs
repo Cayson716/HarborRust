@@ -1,7 +1,7 @@
 //! The wallpaper. It is drawn once into a picture that the desktop shows and that all of Harbor's glass bends.
 use crate::{desk, gfx::*, scenes, sound::Sound, sys, theme::Paint};
 use std::{collections::HashMap, mem::size_of, rc::Rc};
-use windows::{Win32::{Foundation::*, Graphics::{Direct3D11::*, Dxgi::{Common::*, *}, Gdi::*}}, core::*};
+use windows::{Win32::{Foundation::*, Graphics::{Direct3D11::*, Dxgi::{Common::*, *}, Gdi::*}, UI::HiDpi::*}, core::*};
 
 #[repr(C)] #[derive(Clone, Copy)] struct Data { w: f32, h: f32, time: f32, flow: f32, level: f32, bass: f32, mid: f32, treble: f32, beats: [f32; 4], glass: Color, ink: Color, accent: Color, high: Color, dusk: Color, lamp: Color, light: f32, p: [f32; 3], band: [f32; 64] }
 struct Screen { rect: [i32; 4], h: isize, chain: IDXGISwapChain1, rtv: ID3D11RenderTargetView }
@@ -9,7 +9,18 @@ pub struct Wall { g: Rc<Gfx>, pub sheet: Sheet, cb: ID3D11Buffer, bv: ID3D11Vert
 const BLIT_V: &str = "void main(uint i:SV_VertexID,out float4 p:SV_Position,out float2 u:TEXCOORD0){ p=float4(i==1?3:-1,i==2?-3:1,0,1); u=float2(p.x*.5+.5,.5-p.y*.5); }";
 const BLIT: &str = "Texture2D t:register(t0); SamplerState s:register(s0); float4 main(float4 p:SV_Position,float2 u:TEXCOORD0):SV_Target{ return float4(t.SampleLevel(s,u,0).rgb,1); }";
 
+/// For tests: screens that don't exist, so that Harbor can be tried at any size without showing anything.
+pub static FAKE: std::sync::Mutex<Vec<([i32; 4], f32)>> = std::sync::Mutex::new(vec![]);
+pub fn quiet() -> bool { static Q: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *Q.get_or_init(|| { let Ok(v) = std::env::var("HARBOR_SCREENS") else { return false }; if std::env::var("HARBOR_TEST").is_err() { return false; } pretend(&v); true }) }
+pub fn pretend(v: &str) { *FAKE.lock().unwrap() = v.split(';').filter_map(|s| { let n: Vec<f32> = s.split(',').filter_map(|x| x.trim().parse().ok()).collect(); let [x, y, w, h, k] = n[..] else { return None }; Some(([x as i32, y as i32, (x + w) as i32, (y + h) as i32], k)) }).collect(); }
+/// Every screen in real pixels with its own scaling, the main one first. Asked of the screen itself: the number Windows keeps for the whole session is the one from when you signed in.
+pub fn displays() -> Vec<([i32; 4], f32)> {
+    if quiet() { return FAKE.lock().unwrap().clone(); }
+    let mut v: Vec<([i32; 4], f32)> = screens().into_iter().map(|r| unsafe { let m = MonitorFromPoint(POINT { x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2 }, MONITOR_DEFAULTTONEAREST); let (mut x, mut y) = (0, 0); let ok = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y).is_ok() && x > 0; (r, if ok { x } else { GetDpiForSystem() } as f32 / 96.) }).collect();
+    if v.is_empty() { v.push(([0, 0, 1280, 720], 1.)); } v
+}
 pub fn screens() -> Vec<[i32; 4]> {
+    if quiet() { return FAKE.lock().unwrap().iter().map(|s| s.0).collect(); }
     unsafe extern "system" fn each(_: HMONITOR, _: HDC, r: *mut RECT, l: LPARAM) -> BOOL { unsafe { let r = *r; (*(l.0 as *mut Vec<[i32; 4]>)).push([r.left, r.top, r.right, r.bottom]); true.into() } }
     let mut v: Vec<[i32; 4]> = vec![]; unsafe { let _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&mut v as *mut _ as isize)); } v.sort_by_key(|r| (r[0] != 0 || r[1] != 0, r[0], r[1])); v
 }

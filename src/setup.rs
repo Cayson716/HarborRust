@@ -93,7 +93,7 @@ fn go(u: &mut Ui) {
 }
 pub fn draw(u: &mut Ui) {
     let r = rect(M, M, W, H); let ink = u.ink; let (k, step) = (u.app.setup.kind, u.app.setup.step.clone()); let add = k == Kind::Install; let had = u.app.setup.had.clone(); let busy = matches!(step, Step::Work | Step::Opening);
-    let bg = u.hit("setup-bg", r, "Harbor setup"); if bg.pressed { let c = u.app.cursor; u.app.setup.at = Some((c.0 - u.org.0, c.1 - u.org.1)); } if let Some(g) = u.app.setup.at { if bg.held { let c = u.app.cursor; let at = rect(c.0 - g.0, c.1 - g.1, W + 2. * M, H + 2. * M); if (at.x - u.org.0).abs() + (at.y - u.org.1).abs() > 0.5 { u.app.later(move |c| c.move_to(View::Setup, at)); } u.busy = true; } else { u.app.setup.at = None; } }
+    let bg = u.hit("setup-bg", r, "Harbor setup"); if bg.pressed { let c = u.app.cursor; u.app.setup.at = Some((c.0 - u.org.0, c.1 - u.org.1)); } if let Some(g) = u.app.setup.at { if bg.held { let c = u.app.cursor; let at = rect(c.0 - g.0, c.1 - g.1, u.w * u.z, u.h * u.z); if (at.x - u.org.0).abs() + (at.y - u.org.1).abs() > 0.5 { u.app.later(move |c| c.move_to(View::Setup, at)); } u.busy = true; } else { u.app.setup.at = None; } }
     let a = (u.open * 1.5).clamp(0., 1.); let up = (1. - u.open) * 18.; let r = r.shift(0., up); u.alpha = a;
     u.glass(r, 26., true, |p| { p.blur = 0.; p.tint[3] = 0.; p.grain = 0.; p.bend *= 0.6; }); let card = rect(r.x + 18., r.y + 18., 384., r.h - 36.); u.glass(card, 18., true, |p| { p.tint[3] = 0.66; p.shadow *= 0.5; p.lens = 0.; });
     // the scene takes a few seconds to prepare the first time: a plain night sky until then

@@ -14,7 +14,7 @@ pub fn set(s: &mut crate::set::Settings, i: usize, v: bool) { *[&mut s.show_cloc
 /// Down the right side, unless you have moved one.
 pub fn place(s: &crate::Shared, i: usize) -> Rect {
     let mut y = s.bar_h() + 22.; let mut x = s.w - W - 24.; for (k, (n, _, h)) in KINDS.iter().enumerate() { if !on(&s.set, k) || s.set.places.contains_key(*n) { continue; } if y + h > s.h - 88. { y = s.bar_h() + 22.; x -= W + 16.; } if k == i { break; } y += h + 16.; }
-    if let Some(p) = s.set.places.get(KINDS[i].0) { x = (p[0] as f32).clamp(0., s.w - 80.); y = (p[1] as f32).clamp(s.bar_h(), s.h - 60.); } rect(x - M, y - M, W + 2. * M, KINDS[i].2 + 2. * M)
+    if let Some(p) = s.set.places.get(KINDS[i].0) { x = (p[0] as f32).clamp(0., (s.w - W).max(0.)); y = (p[1] as f32).clamp(s.bar_h(), (s.h - KINDS[i].2).max(s.bar_h())); } rect(x - M, y - M, W + 2. * M, KINDS[i].2 + 2. * M)
 }
 impl Core { pub fn widgets(&mut self) { for i in 0..5u8 { let v = View::Widget(i); if on(&self.s.set, i as usize) { if self.is_open(v) { self.refit(v); } else { self.open(v); } } else if self.is_open(v) { self.close(v); } } } }
 

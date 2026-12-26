@@ -15,7 +15,8 @@ pub fn class(w: HWND) -> String { let mut b = [0u16; 256]; let n = unsafe { GetC
 pub fn title(w: HWND) -> String { let mut b = [0u16; 512]; let n = unsafe { GetWindowTextW(w, &mut b) }; String::from_utf16_lossy(&b[..n.max(0) as usize]) }
 pub fn area(w: HWND) -> Option<RECT> { let mut r = RECT::default(); unsafe { GetWindowRect(w, &mut r) }.ok().map(|_| r) }
 pub fn pid_of(w: HWND) -> u32 { let mut p = 0; unsafe { GetWindowThreadProcessId(w, Some(&mut p)); } p }
-pub fn cursor() -> POINT { let mut p = POINT::default(); unsafe { let _ = GetCursorPos(&mut p); } p }
+pub static POINTER: std::sync::Mutex<(i32, i32)> = std::sync::Mutex::new((-9999, -9999));
+pub fn cursor() -> POINT { if crate::wall::quiet() { let p = POINTER.lock().unwrap(); return POINT { x: p.0, y: p.1 }; } let mut p = POINT::default(); unsafe { let _ = GetCursorPos(&mut p); } p }
 pub fn held(k: i32) -> bool { unsafe { GetAsyncKeyState(k) < 0 } }
 fn cloaked(w: HWND) -> bool { let mut v = 0u32; unsafe { DwmGetWindowAttribute(w, DWMWA_CLOAKED, &mut v as *mut _ as _, 4) }.is_ok() && v != 0 }
 
@@ -134,6 +135,7 @@ pub fn wallpaper_file() -> String { let mut b = [0u16; 1024]; unsafe { let _ = S
 pub fn activate(v: isize) { opened(); unsafe { let w = h(v); if IsIconic(w).as_bool() { let _ = ShowWindowAsync(w, SW_RESTORE); } if !SetForegroundWindow(w).as_bool() { SwitchToThisWindow(w, true); } } }
 /// Gives one of our own windows the keyboard after you asked for it. Windows sometimes refuses the plain way.
 pub fn take_keyboard(w: HWND) {
+    if crate::wall::quiet() { return; }
     unsafe {
         if GetForegroundWindow() == w || SetForegroundWindow(w).as_bool() && GetForegroundWindow() == w { let _ = SetFocus(Some(w)); return; }
         let f = GetForegroundWindow(); let (me, it) = (GetCurrentThreadId(), GetWindowThreadProcessId(f, None)); if f.is_invalid() || it == me || IsHungAppWindow(f).as_bool() || !AttachThreadInput(me, it, true).as_bool() { SwitchToThisWindow(w, true); return; }
