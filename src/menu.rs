@@ -1,5 +1,5 @@
 //! Pop-up menus and the little name labels.
-use crate::{Core, Shared, View, gfx::*, sys, theme::*, ui::*, scenes};
+use crate::{Core, Shared, View, gfx::*, sys, theme::*, ui::*};
 
 pub struct Item { pub label: String, pub icon: &'static str, pub dot: Option<Color>, pub on: Option<bool>, pub sub: Vec<Item>, pub act: Option<Box<dyn FnOnce(&mut Core)>>, sep: bool }
 pub fn item(label: impl Into<String>, act: impl FnOnce(&mut Core) + 'static) -> Item { Item { label: label.into(), icon: "", dot: None, on: None, sub: vec![], act: Some(Box::new(act)), sep: false } }
@@ -57,18 +57,16 @@ pub fn tip(u: &mut Ui) {
 
 pub fn looks(c: &Shared) -> Item { group("Colours", LOOKS.iter().map(|l| item(l.name, |c| c.use_look(l.name)).dot(Paint::of(l, sys::accent()).accent).on(c.set.look == l.name)).collect()).icon("\u{E790}") }
 pub fn themes(c: &Shared) -> Item { group("Theme", THEMES.iter().map(|t| item(t.name, |c| c.use_theme(t.name)).on(c.th.name == t.name)).collect()).icon("\u{E771}") }
-pub fn scene_menu(c: &Shared) -> Item {
-    let mut l: Vec<Item> = std::iter::once("").chain(scenes::NAMES).map(|n| item(if n.is_empty() { "Off" } else { n }, move |c| { c.s.set.scene = n.into(); c.s.set.save(); c.scene(); }).on(c.set.scene == n)).collect(); l.push(sep());
-    l.push(item("Show on every screen", |c| { c.s.set.scene_on_all = !c.s.set.scene_on_all; c.s.set.save(); c.scene(); }).on(c.set.scene_on_all)); group("Wallpaper", l).icon("\u{E91B}")
-}
+/// Harbor shows the wallpaper you have in Windows, so this opens the place where you pick it.
+fn wallpaper() -> Item { item("Change wallpaper", |_| sys::go("ms-settings:personalization-background", "")).icon("\u{E91B}") }
 pub fn old_harbor() -> Option<std::path::PathBuf> { std::env::current_exe().ok()?.ancestors().nth(3).map(|p| p.join("Harbor/app/Harbor.exe")).filter(|p| p.exists()) }
 pub fn go_back(c: &mut Core, p: std::path::PathBuf) { let p = p.to_string_lossy().replace('/', "\\"); let id = std::process::id(); use std::os::windows::process::CommandExt; let _ = std::process::Command::new("powershell").args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &format!("Wait-Process -Id {id} -ErrorAction SilentlyContinue; Start-Sleep 2; Start-Process '{}'", p.replace('\'', "''"))]).creation_flags(0x08000000).spawn(); c.quit = true; }
 pub fn harbor(c: &mut Core, at: (f32, f32)) {
-    let mut l = vec![themes(&c.s), looks(&c.s), scene_menu(&c.s), sep(), item("Harbor settings", |c| c.options("Look")).icon("\u{E713}"), item("Open Desktop folder", |_| sys::go(desktop(), "")).icon("\u{E8B7}"), sep()];
+    let mut l = vec![themes(&c.s), looks(&c.s), wallpaper(), sep(), item("Harbor settings", |c| c.options("Look")).icon("\u{E713}"), item("Open Desktop folder", |_| sys::go(desktop(), "")).icon("\u{E8B7}"), sep()];
     if let Some(p) = old_harbor() { l.push(item("Go back to the first Harbor", move |c| go_back(c, p)).icon("\u{E7A7}")); }
     l.push(item("Quit Harbor", |c| c.quit = true).icon("\u{E7E8}")); open(c, l, at);
     fn desktop() -> String { format!("{}\\Desktop", std::env::var("USERPROFILE").unwrap_or_default()) }
 }
 pub fn desktop(c: &mut Core) {
-    let at = c.s.cursor; let l = vec![item("Search and apps", |c| c.launcher()).icon("\u{E721}"), item("Show all windows", |c| c.overview()).icon("\u{E7C5}"), item("Open Desktop folder", |_| sys::go("shell:Desktop", "")).icon("\u{E8B7}"), item("Open Terminal", |_| sys::go("wt.exe", "")).icon("\u{E756}"), sep(), themes(&c.s), looks(&c.s), scene_menu(&c.s), sep(), item("Harbor settings", |c| c.options("Look")).icon("\u{E713}"), item("Display settings", |_| sys::go("ms-settings:display", "")).icon("\u{E7F4}")]; open(c, l, at);
+    let at = c.s.cursor; let l = vec![item("Search and apps", |c| c.launcher()).icon("\u{E721}"), item("Show all windows", |c| c.overview()).icon("\u{E7C5}"), item("Open Desktop folder", |_| sys::go("shell:Desktop", "")).icon("\u{E8B7}"), item("Open Terminal", |_| sys::go("wt.exe", "")).icon("\u{E756}"), sep(), themes(&c.s), looks(&c.s), wallpaper(), sep(), item("Harbor settings", |c| c.options("Look")).icon("\u{E713}"), item("Display settings", |_| sys::go("ms-settings:display", "")).icon("\u{E7F4}")]; open(c, l, at);
 }

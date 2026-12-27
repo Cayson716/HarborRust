@@ -5,7 +5,7 @@ use windows::{Win32::{Foundation::*, System::{Com::*, Registry::*, Threading::*}
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)] pub enum Kind { #[default] Install, Remove }
 #[derive(Clone, PartialEq, Debug, Default)] enum Step { #[default] Ask, Work, Opening, Done, Failed(String) }
-#[derive(Default)] pub struct Setup { pub on: bool, pub kind: Kind, step: Step, login: bool, keep: bool, had: Option<String>, brings: bool, pub lit: bool, at: Option<(f32, f32)> }
+#[derive(Default)] pub struct Setup { pub on: bool, pub kind: Kind, step: Step, login: bool, keep: bool, had: Option<String>, brings: bool, at: Option<(f32, f32)> }
 pub const W: f32 = 760.; pub const H: f32 = 468.; pub const M: f32 = 44.;
 const KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Harbor"); const KEY_S: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Harbor";
 
@@ -96,8 +96,7 @@ pub fn draw(u: &mut Ui) {
     let bg = u.hit("setup-bg", r, "Harbor setup"); if bg.pressed { let c = u.app.cursor; u.app.setup.at = Some((c.0 - u.org.0, c.1 - u.org.1)); } if let Some(g) = u.app.setup.at { if bg.held { let c = u.app.cursor; let at = rect(c.0 - g.0, c.1 - g.1, u.w * u.z, u.h * u.z); if (at.x - u.org.0).abs() + (at.y - u.org.1).abs() > 0.5 { u.app.later(move |c| c.move_to(View::Setup, at)); } u.busy = true; } else { u.app.setup.at = None; } }
     let a = (u.open * 1.5).clamp(0., 1.); let up = (1. - u.open) * 18.; let r = r.shift(0., up); u.alpha = a;
     u.glass(r, 26., true, |p| { p.blur = 0.; p.tint[3] = 0.; p.grain = 0.; p.bend *= 0.6; }); let card = rect(r.x + 18., r.y + 18., 384., r.h - 36.); u.glass(card, 18., true, |p| { p.tint[3] = 0.66; p.shadow *= 0.5; p.lens = 0.; });
-    // the scene takes a few seconds to prepare the first time: a plain night sky until then
-    let lit = u.app.setup.lit; let dark = 1. - u.go("lit", lit as u8 as f32, 14., 7.6).clamp(0., 1.); if dark > 0.004 { let c = |a: Color| fade(a, dark); u.blend(r, 26., c([0.035, 0.065, 0.15, 1.]), c([0.10, 0.12, 0.24, 1.]), 90.); u.line_box(r, 26., fade(ink.edge, dark), 1.); u.fill(card, 18., fade([0.06, 0.08, 0.13, 1.], dark)); u.line_box(card, 18., fade(ink.edge, dark), 1.); }
+    u.blend(r, 26., [0.035, 0.065, 0.15, 1.], [0.10, 0.12, 0.24, 1.], 90.); u.line_box(r, 26., ink.edge, 1.); u.fill(card, 18., [0.06, 0.08, 0.13, 1.]); u.line_box(card, 18., ink.edge, 1.);
     let (x, w) = (card.x + 26., card.w - 52.); let mut y = card.y + 28.; let page = u.go_from(("page", format!("{step:?}")), 0., 1., 300., 28.).clamp(0., 1.); if u.th.stuff.shadow > 0. { u.glow(x + 16., y + 16., 44., 44., fade(ink.accent, 0.35)); } u.shape(crate::dock::ANCHOR, x + 1., y, 2.1, ink.accent, 1.7);
     let title = match (&step, add) { (Step::Ask, true) => if had.is_some() { "Update Harbor" } else { "Install Harbor" }, (Step::Work, true) => "Installing", (Step::Done, true) => "Harbor is ready", (Step::Ask, false) => "Remove Harbor?", (Step::Work, false) => "Removing", (Step::Opening, _) => "Opening", (Step::Done, false) => "Harbor is gone", (Step::Failed(_), true) => "Not installed", (Step::Failed(_), false) => "Not removed" };
     y += 48.; let foot = card.bottom() - 26. - 40.; let mut press = 0;
@@ -105,7 +104,7 @@ pub fn draw(u: &mut Ui) {
         u.text(title, rect(x, y, w, 36.), 2, 25., ink.ink, LEFT); y += 44.; let say = |u: &Ui, s: &str, y: &mut f32| { let h = u.block(s, 0, 13.5, w, true).1; u.words(s, rect(x, *y, w, h + 4.), 0, 13.5, ink.dim, LEFT); *y += h + 14.; };
         match (&step, add) {
             (Step::Ask, true) => {
-                say(u, &match &had { Some(v) if v == VERSION => format!("Version {VERSION} is already here. This puts a fresh copy in place."), Some(v) => format!("This replaces version {v} with {VERSION}."), None => format!("A desktop of its own, with a dock, a top bar and a living wallpaper. Version {VERSION}.") }, &mut y);
+                say(u, &match &had { Some(v) if v == VERSION => format!("Version {VERSION} is already here. This puts a fresh copy in place."), Some(v) => format!("This replaces version {v} with {VERSION}."), None => format!("A desktop of its own, with a dock, a top bar, a launcher and widgets. Version {VERSION}.") }, &mut y);
                 say(u, "While it runs, Harbor covers your taskbar and desktop icons. Quit it and they come back.", &mut y);
                 if had.is_some() { say(u, "Your settings and notes stay.", &mut y); } else if u.app.setup.brings { say(u, "Settings from the Harbor you're using now come along.", &mut y); }
                 let q = foot - 54.; u.text("Start with Windows", rect(x, q, w - 60., 26.), 0, 14.5, ink.ink, LEFT); let on = u.app.setup.login; if u.switch("login", x + w - 46., q, on, "Start with Windows") { u.app.setup.login = !on; }

@@ -103,13 +103,13 @@ fn make(set: Settings) -> Result<Core> {
 fn follow_mouse(h: HWND) -> Result<()> { unsafe { RegisterRawInputDevices(&[RAWINPUTDEVICE { usUsagePage: 1, usUsage: 2, dwFlags: RIDEV_INPUTSINK, hwndTarget: h }], size_of::<RAWINPUTDEVICE>() as u32) } }
 /// The setup window alone: no bar, no dock, and Windows' own desktop left as it is.
 pub fn run_setup(kind: crate::setup::Kind) -> Result<()> {
-    let mut c = make(Settings { hide_taskbar: false, hide_icons: false, ..Default::default() })?; c.s.setup = crate::setup::new(kind); let at = c.place(View::Setup); let k = c.s.scale; c.wall.resize((at.w * k).ceil() as u32, (at.h * k).ceil() as u32); c.wall.alone();
+    let mut c = make(Settings { hide_taskbar: false, hide_icons: false, ..Default::default() })?; c.s.setup = crate::setup::new(kind); let at = c.place(View::Setup); let k = c.s.scale; c.wall.resize((at.w * k).ceil() as u32, (at.h * k).ceil() as u32);
     let r = c.turn(); unsafe { timeEndPeriod(1); } r
 }
 pub fn run() -> Result<()> {
     let mut c = make(Settings::load())?; let test = c.s.test;
     let t0 = c.t0; let mark = |n: &str| if test { sys::log(format!("{n} at {} ms", t0.elapsed().as_millis())) }; c.take_over(); mark("taken over"); clock(&mut c.s); c.s.dock.load(&mut c.s.set); let n = c.s.screens.len(); c.s.dock.fit(n); c.open(View::Bar); mark("dock loaded"); c.open(View::Dock); c.sides(); c.reserve(); mark("bars up");
-    desk::OWN_START.store(c.s.set.own_start, Relaxed); desk::HIDE_ICONS.store(c.s.set.hide_icons, Relaxed); c.scene(); if crate::wall::quiet() { crate::launch::load(&mut c); c.widgets(); return c.turn(); }
+    desk::OWN_START.store(c.s.set.own_start, Relaxed); desk::HIDE_ICONS.store(c.s.set.hide_icons, Relaxed); if crate::wall::quiet() { crate::launch::load(&mut c); c.widgets(); return c.turn(); }
     let desk = desk::start(); tray::start(); crate::media::start(); crate::widgets::start(); crate::launch::load(&mut c); c.widgets(); crate::update::start(); mark("started");
     follow_mouse(c.pane(View::Bar).unwrap().h)?;
     let _ = std::thread::Builder::new().name("windows".into()).spawn(|| { sys::com(); let mut t = sys::Tracker::default(); loop { let l = t.scan(); on_main(move |c| c.windows(l)); std::thread::sleep(std::time::Duration::from_millis(500)); } });
@@ -252,15 +252,15 @@ impl Core {
             let l = EVENTS.with(|e| std::mem::take(&mut *e.borrow_mut())); for e in l { self.event(e); }
             while let Ok(a) = self.rx.try_recv() { match a { Act::Launcher => self.launcher(), Act::Panel(c) => self.panel(c), Act::Overview => self.overview(), Act::DeskMenu => menu::desktop(self), Act::Do(f) => f(self) } }
             if self.quit { return Ok(()); } let now = self.now(); if MOVED.replace(false) { self.pointer(); }
-            if self.s.setup.on { let lit = self.wall.has(&self.s.set.scene); if lit != self.s.setup.lit { self.s.setup.lit = lit; self.touch(View::Setup); } if self.pane(View::Setup).is_none() { self.open(View::Setup); follow_mouse(self.pane(View::Setup).unwrap().h)?; self.pointer(); } } else if now - watch > 0.12 { watch = now; self.watch(); } if self.s.test { crate::test::orders(self); } if now - slow > 1. && !self.s.setup.on { slow = now; self.slow(); }
+            if self.s.setup.on { if self.pane(View::Setup).is_none() { self.open(View::Setup); follow_mouse(self.pane(View::Setup).unwrap().h)?; self.pointer(); } } else if now - watch > 0.12 { watch = now; self.watch(); } if self.s.test { crate::test::orders(self); } if now - slow > 1. && !self.s.setup.on { slow = now; self.slow(); }
             let mut drew = false; if self.s.paint != self.s.goal { let to = self.s.goal; self.s.paint.toward(&to, if self.s.motion { 0.13 } else { 1. }); self.touch_all(); }
-            let test = self.s.test; let big = std::mem::take(&mut self.big); let scene = self.s.set.scene.clone(); let up = !Wall::covered(&[0, 0, (self.s.w * self.s.scale) as i32, (self.s.h * self.s.scale) as i32], &big) || self.panes.iter().any(|p| p.shown && !p.view.ghost() && !p.view.on_desktop() && !p.view.is_bar() && !p.view.is_dock()); let at = [(self.s.cursor.0 / self.s.w - 0.5).clamp(-0.5, 0.5), (self.s.cursor.1 / self.s.h - 0.5).clamp(-0.5, 0.5)];
-            let fresh = self.wall.frame(now, &scene, &self.s.paint, &|r| !test && Wall::covered(r, &big), up || test || !self.s.full, !up, at); self.big = big; if fresh { drew = true; if let Some(s) = &self.wall.sound { self.s.band = s.band; self.s.level = s.level; } }
-            let beat = fresh && now - self.wall.loud < 4.;
+            let test = self.s.test; let big = std::mem::take(&mut self.big); let up = !Wall::covered(&[0, 0, (self.s.w * self.s.scale) as i32, (self.s.h * self.s.scale) as i32], &big) || self.panes.iter().any(|p| p.shown && !p.view.ghost() && !p.view.on_desktop() && !p.view.is_bar() && !p.view.is_dock());
+            self.big = big; let fresh = !self.s.setup.on && self.wall.frame(now); if fresh { drew = true; }
+            let beat = (up || test || !self.s.full) && self.wall.hear(now, self.s.media.playing); if beat { (self.s.band, self.s.level) = self.wall.sound.as_ref().map_or(([0.; 64], 0.), |s| (s.band, s.level)); }
             for v in self.panes.iter().map(|p| p.view).collect::<Vec<_>>() { let Some(p) = self.panes.iter_mut().find(|p| p.view == v) else { continue }; if !p.shown { continue; } let caret = p.st.springs.get(&2).is_some_and(|s| s.at > 0.) && (now * 2.) as i32 != ((now - 0.05) * 2.) as i32;
                 let calm = p.slow && now - p.drawn > 1. / 24.; let sings = v.is_bar() || matches!(v, View::Widget(1) | View::Panel) && self.s.media.playing; if p.dirty || p.busy || caret || calm || beat && sings { self.draw(v); drew = true; } else if fresh && p.panels.iter().any(|q| q.live > 0.5) { self.show(v); } }
             self.tips(now);
-            unsafe { if drew { let _ = DwmFlush(); } else { let ms = if !up { 60 } else if self.wall.on { ((if now - self.wall.loud > 4. { 1. / 31. } else { 1. / 62. }) * 1000.) as u32 } else { 60 }; MsgWaitForMultipleObjectsEx(None, ms.min(60), QS_ALLINPUT, MWMO_INPUTAVAILABLE); } }
+            unsafe { if drew { let _ = DwmFlush(); } else { let ms = if up && self.wall.sound.is_some() { if now - self.wall.loud > 4. { 32 } else { 16 } } else { 60 }; MsgWaitForMultipleObjectsEx(None, ms.min(60), QS_ALLINPUT, MWMO_INPUTAVAILABLE); } }
         }
     }
     fn tips(&mut self, now: f32) {
@@ -328,9 +328,8 @@ impl Core {
             let to = [d.rc.left, d.rc.top, d.rc.right, d.rc.bottom]; if self.reserved[at].1 != to { self.reserved[at].1 = to; SHAppBarMessage(ABM_SETPOS, &mut d); }
         });
     }
-    fn screen_changed(&mut self) { let seen = crate::wall::displays(); if seen.is_empty() { return; } { let (r, k) = seen[0]; self.s.scale = k; self.s.zooms = seen.iter().map(|s| s.1 / k).collect(); let (w, h) = (r[2] - r[0], r[3] - r[1]); self.s.w = w as f32 / self.s.scale; self.s.h = h as f32 / self.s.scale; self.wall.resize(w as u32, h as u32); } self.seen = seen; self.s.ids = crate::wall::ids(); self.asked = 0; self.s.screens = screens_of(self.s.scale); self.s.rects.clear(); self.s.on = 0; self.s.fulls.clear(); self.sides(); self.scene(); for v in self.panes.iter().map(|p| p.view).collect::<Vec<_>>() { self.refit(v); if let Some(p) = self.pane(v) && (v.is_bar() || v.is_dock()) { p.st.springs.clear(); } } self.reserve(); self.touch_all(); }
+    fn screen_changed(&mut self) { let seen = crate::wall::displays(); if seen.is_empty() { return; } { let (r, k) = seen[0]; self.s.scale = k; self.s.zooms = seen.iter().map(|s| s.1 / k).collect(); let (w, h) = (r[2] - r[0], r[3] - r[1]); self.s.w = w as f32 / self.s.scale; self.s.h = h as f32 / self.s.scale; self.wall.resize(w as u32, h as u32); } self.seen = seen; self.s.ids = crate::wall::ids(); self.asked = 0; self.s.screens = screens_of(self.s.scale); self.s.rects.clear(); self.s.on = 0; self.s.fulls.clear(); self.sides(); for v in self.panes.iter().map(|p| p.view).collect::<Vec<_>>() { self.refit(v); if let Some(p) = self.pane(v) && (v.is_bar() || v.is_dock()) { p.st.springs.clear(); } } self.reserve(); self.touch_all(); }
 
-    pub fn scene(&mut self) { let t = self.now(); let (s, a) = (self.s.set.scene.clone(), self.s.set.scene_on_all); if crate::wall::quiet() { self.wall.alone(); return; } self.wall.apply(&s, a, t); }
     pub fn use_look(&mut self, n: &str) { self.s.set.look = n.into(); self.s.set.save(); self.s.goal = Paint::of(look_named(n), sys::accent()); }
     /// Changes the whole desktop. Themes that come with colours bring them along; you can pick others afterwards.
     pub fn use_theme(&mut self, n: &str) { let t = theme(n); let was = self.s.th; self.s.th = t; self.s.set.theme = t.name.into(); if let Some(l) = t.own { self.use_look(l.name); } else if was.own.is_some_and(|l| l.name == self.s.set.look) { self.use_look("Harbor"); } self.s.set.save(); for v in self.panes.iter().map(|p| p.view).collect::<Vec<_>>() { self.refit(v); if let Some(p) = self.pane(v) { p.st.springs.clear(); } } self.reserve(); self.touch_all(); }

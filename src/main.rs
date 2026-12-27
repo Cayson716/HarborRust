@@ -1,7 +1,7 @@
-//! Harbor, in Rust: a desktop for Windows 11 with its own dock, bar, launcher, widgets and wallpaper.
+//! Harbor, in Rust: a desktop for Windows 11 with its own dock, bar, launcher and widgets.
 #![windows_subsystem = "windows"]
 #![allow(clippy::too_many_arguments)]
-mod access; mod bar; mod core; mod desk; mod disp; mod dock; mod edit; mod gfx; mod launch; mod media; mod menu; mod net; mod opt; mod over; mod panel; mod scenes; mod set; mod setup; mod sound; mod spaces; mod sys; mod test; mod theme; mod tray; mod ui; mod update; mod wall; mod widgets;
+mod access; mod bar; mod core; mod desk; mod disp; mod dock; mod edit; mod gfx; mod launch; mod media; mod menu; mod net; mod opt; mod over; mod panel; mod set; mod setup; mod sound; mod spaces; mod sys; mod test; mod theme; mod tray; mod ui; mod update; mod wall; mod widgets;
 pub use crate::core::{Act, Core, Shared, View, wake}; pub use set::data_dir;
 use windows::{Win32::{Foundation::*, System::Threading::*, UI::HiDpi::*}, core::*};
 

@@ -130,7 +130,7 @@ unsafe fn decode(f: &windows::Win32::Graphics::Imaging::IWICImagingFactory, d: &
         let mut v = vec![0u8; (w * hh * 4) as usize]; c.CopyPixels(&WICRect { X: ((sw - w) / 2) as i32, Y: ((sh - hh) / 2) as i32, Width: w as i32, Height: hh as i32 }, w * 4, &mut v)?; Ok(Pic::new(w, hh, v))
     }
 }
-pub fn wallpaper_file() -> String { let mut b = [0u16; 1024]; unsafe { let _ = SystemParametersInfoW(SPI_GETDESKWALLPAPER, 1024, Some(b.as_mut_ptr() as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)); } String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]) }
+pub fn wallpaper_file() -> String { if crate::wall::quiet() && let Ok(f) = std::env::var("HARBOR_WALL") { return f; } let mut b = [0u16; 1024]; unsafe { let _ = SystemParametersInfoW(SPI_GETDESKWALLPAPER, 1024, Some(b.as_mut_ptr() as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)); } String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]) }
 
 pub fn activate(v: isize) { opened(); unsafe { let w = h(v); if IsIconic(w).as_bool() { let _ = ShowWindowAsync(w, SW_RESTORE); } if !SetForegroundWindow(w).as_bool() { SwitchToThisWindow(w, true); } } }
 /// Gives one of our own windows the keyboard after you asked for it. Windows sometimes refuses the plain way.

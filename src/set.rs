@@ -9,12 +9,12 @@ use std::{collections::{BTreeMap, BTreeSet}, path::PathBuf, sync::OnceLock};
 #[derive(Serialize, Deserialize, Clone, Debug)] #[serde(default, rename_all = "PascalCase")]
 pub struct Settings {
     pub pins: Option<Vec<String>>, pub hide_taskbar: bool, pub hide_icons: bool, pub own_start: bool, pub used: BTreeMap<String, u32>, pub dock_size: f32, pub dock_sizes: BTreeMap<String, f32>, pub check_updates: bool, pub always_show_dock: bool, pub all_screens: bool, pub tucked_tray: BTreeSet<String>,
-    pub scene: String, pub scene_on_all: bool, pub show_clock: bool, pub show_player: bool, pub show_weather: bool, pub show_stats: bool, pub show_notes: bool, pub city: Option<City>, pub fahrenheit: Option<bool>,
+    pub show_clock: bool, pub show_player: bool, pub show_weather: bool, pub show_stats: bool, pub show_notes: bool, pub city: Option<City>, pub fahrenheit: Option<bool>,
     pub theme: String, pub look: String, pub workspace: String, pub saved_workspaces: Option<Vec<Workspace>>, pub places: BTreeMap<String, [f64; 2]>,
     #[serde(flatten)] pub rest: BTreeMap<String, serde_json::Value>,
 }
 impl Default for Settings {
-    fn default() -> Self { Self { pins: None, hide_taskbar: true, hide_icons: true, own_start: true, used: Default::default(), dock_size: 46., dock_sizes: Default::default(), check_updates: true, always_show_dock: false, all_screens: true, tucked_tray: Default::default(), scene: "Bay".into(), scene_on_all: true, show_clock: true, show_player: true, show_weather: true, show_stats: true, show_notes: false, city: None, fahrenheit: None, theme: "Harbor".into(), look: "Harbor".into(), workspace: String::new(), saved_workspaces: None, places: Default::default(), rest: Default::default() } }
+    fn default() -> Self { Self { pins: None, hide_taskbar: true, hide_icons: true, own_start: true, used: Default::default(), dock_size: 46., dock_sizes: Default::default(), check_updates: true, always_show_dock: false, all_screens: true, tucked_tray: Default::default(), show_clock: true, show_player: true, show_weather: true, show_stats: true, show_notes: false, city: None, fahrenheit: None, theme: "Harbor".into(), look: "Harbor".into(), workspace: String::new(), saved_workspaces: None, places: Default::default(), rest: Default::default() } }
 }
 
 /// Beside the program, so this version and the first Harbor never share a file. HARBOR_DATA points somewhere else for tests.
@@ -26,11 +26,11 @@ pub fn data_dir() -> &'static PathBuf {
 }
 impl Settings {
     pub fn load() -> Self {
-        let f = data_dir().join("harbor.json"); let read = |p: &PathBuf| std::fs::read(p).ok().and_then(|b| match serde_json::from_slice::<Settings>(&b) { Ok(s) => Some(s), Err(e) => { crate::sys::log(format!("settings: {e}")); None } });
+        let f = data_dir().join("harbor.json"); let read = |p: &PathBuf| std::fs::read(p).ok().and_then(|b| match serde_json::from_slice::<Settings>(&b) { Ok(mut s) => { for k in ["Scene", "SceneOnAll"] { s.rest.remove(k); } Some(s) } Err(e) => { crate::sys::log(format!("settings: {e}")); None } });
         if let Some(s) = read(&f) { return s; } if f.exists() { let _ = std::fs::copy(&f, data_dir().join("harbor.broken.json")); return Self::default(); }
         // first run: bring a copy of the other Harbor's setup, and leave that one as it is
         let old = PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join("Harbor"); let mut s = Self::default();
-        if let Some(o) = read(&old.join("harbor.json")) { s = o; s.scene = "Bay".into(); s.places.clear(); if let Ok(l) = std::fs::read_dir(old.join("pins")) { for p in l.flatten() { let _ = std::fs::copy(p.path(), data_dir().join("pins").join(p.file_name())); } } let _ = std::fs::copy(old.join("notes.txt"), data_dir().join("notes.txt")); }
+        if let Some(o) = read(&old.join("harbor.json")) { s = o; s.places.clear(); if let Ok(l) = std::fs::read_dir(old.join("pins")) { for p in l.flatten() { let _ = std::fs::copy(p.path(), data_dir().join("pins").join(p.file_name())); } } let _ = std::fs::copy(old.join("notes.txt"), data_dir().join("notes.txt")); }
         s.save(); s
     }
     pub fn save(&self) { let f = data_dir().join("harbor.json"); let t = f.with_extension("tmp"); if let Ok(b) = serde_json::to_vec_pretty(self) && std::fs::write(&t, b).is_ok() { let _ = std::fs::rename(&t, &f); } }

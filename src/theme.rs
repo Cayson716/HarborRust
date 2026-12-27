@@ -27,7 +27,7 @@ pub fn theme(n: &str) -> &'static Theme { THEMES.iter().find(|t| t.name == n).un
 
 /// Colours. No accent means "use the Windows accent colour".
 #[derive(Clone, Copy, Debug)] pub struct Look { pub name: &'static str, pub glass: u32, pub ink: u32, pub dim: u32, pub edge: u32, pub accent: Option<u32>, pub light: bool,
-    /// The scene behind it all: the top of the sky, the horizon, and the lights.
+    /// Three more shades: a deep one, a warm one, and the lights.
     pub sky: [u32; 3] }
 const fn look(name: &'static str, glass: u32, ink: u32, dim: u32, edge: u32, accent: Option<u32>, light: bool, high: u32, dusk: u32, lamp: u32) -> Look { Look { name, glass, ink, dim, edge, accent, light, sky: [high, dusk, lamp] } }
 pub const LOOKS: [Look; 9] = [

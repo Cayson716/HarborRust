@@ -1,6 +1,6 @@
 # Harbor
 
-A desktop environment for Windows 11, written in Rust. Harbor covers the taskbar, Start menu and desktop with its own dock, top bar, launcher and living wallpaper, and puts everything back when you quit.
+A desktop environment for Windows 11, written in Rust. Harbor covers the taskbar, Start menu and desktop with its own dock, top bar, launcher and widgets, and puts everything back when you quit.
 
 ## What it does
 
@@ -9,7 +9,6 @@ A desktop environment for Windows 11, written in Rust. Harbor covers the taskbar
 - **Window overview** with live previews
 - **Workspaces** that open a set of apps, folders and links with one click and change the colours to match
 - **Quick settings** for Wi-Fi, Bluetooth, sound output and volume, with a slider for each app, plus a calendar
-- **Wallpapers** that move with whatever your PC is playing
 - **Widgets** for the time, the song that's playing, the weather, how busy your PC is, and notes
 - **Six themes**: Harbor, Liquid Glass, Mac-style, Linux-style, Neon and Retro. Any of the nine colour sets works with any theme.
 
@@ -51,13 +50,14 @@ Copies that come from a release ask GitHub for a new version a few times a day a
 - Harbor contacts GitHub to look for updates.
 - The weather comes from [Open-Meteo](https://open-meteo.com). Harbor asks only after you choose a city, and sends that city's location, not your PC's. What you type in the city search goes there too.
 - Album art, PC stats and notes stay on your PC.
-- Music visuals listen to your PC's sound output, never the microphone. Nothing is recorded.
+- While a song is playing, the music bars listen to your PC's sound output, never the microphone. Nothing is recorded.
 - The Windows key shortcuts use a keyboard hook that only acts on the Windows key and what you press with it. Nothing is stored.
 - Your settings stay in `%LOCALAPPDATA%\Programs\Harbor\data`, or in `data` beside the program if you run it without installing.
 
 ## Good to know
 
 - Harbor is young. It has been tested on one PC with Windows 11 (build 26200) and two 1080p screens. Other resolutions and scalings, also mixed ones, have only been tried on simulated screens. The window overview still uses the main screen's scaling everywhere.
+- Harbor keeps your Windows wallpaper, and its glass bends it. If your screens have different wallpapers, the glass uses the same one on all of them.
 - Windows running as administrator may refuse to be moved or closed by Harbor.
 - It hides the taskbar rather than removing it. A small helper brings it back even if Harbor crashes.
 
